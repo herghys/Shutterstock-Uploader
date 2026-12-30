@@ -1,0 +1,34 @@
+<Window x:Class="ShutterstockUploader.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Shutterstock Uploader"
+        Width="420"
+        Height="210"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="White"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        ShowInTaskbar="False"
+        Topmost="True">
+    <Border BorderBrush="#D8DCE3" BorderThickness="1" Background="White">
+        <Grid Margin="28,26,28,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="Shutterstock Uploader" FontSize="20" FontWeight="SemiBold" Foreground="#14161A"/>
+                <TextBlock Text="FTPS desktop client &amp; portfolio monitor" FontSize="12.5" Foreground="#5F6672" Margin="0,4,0,0"/>
+            </StackPanel>
+
+            <StackPanel Grid.Row="2">
+                <TextBlock x:Name="StatusLabel" Text="Starting…" FontSize="12" Foreground="#5F6672" Margin="0,0,0,8"/>
+                <ProgressBar Height="4" IsIndeterminate="True" Background="#ECEFF3" Foreground="#D92D20" BorderThickness="0"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

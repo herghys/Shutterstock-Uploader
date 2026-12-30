@@ -1,0 +1,96 @@
+<Window x:Class="ShutterstockUploader.FullImageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Image Preview"
+        Width="1100"
+        Height="760"
+        MinWidth="640"
+        MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Background="#111317"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top Bar -->
+        <Border Grid.Row="0" Background="#1A1D24" BorderBrush="#2A2F3A" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="FileNameText" Text="—" FontSize="14" FontWeight="SemiBold" Foreground="#F3F4F6" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="MetaText" Text="—" FontSize="11.5" Foreground="#9CA3AF" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ZoomOutBtn" Content="−" Width="32" Height="30" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="ZoomOut_Click" ToolTip="Zoom out"/>
+                    <TextBlock x:Name="ZoomLabel" Text="Fit" Width="48" TextAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="#E5E7EB"/>
+                    <Button x:Name="ZoomInBtn" Content="+" Width="32" Height="30" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="ZoomIn_Click" ToolTip="Zoom in"/>
+                    <Button x:Name="FitBtn" Content="Fit" Height="30" Padding="12,0" Margin="8,0,0,0" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="Fit_Click"/>
+                    <Button x:Name="ActualSizeBtn" Content="100%" Height="30" Padding="10,0" Margin="6,0,0,0" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="ActualSize_Click"/>
+                    <Button x:Name="OpenExplorerBtn" Content="Reveal" Height="30" Padding="12,0" Margin="10,0,0,0" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="OpenExplorer_Click" ToolTip="Show in File Explorer"/>
+                    <Button x:Name="OpenDefaultBtn" Content="Open Externally" Height="30" Padding="12,0" Margin="6,0,0,0" Background="#252A34" Foreground="#F3F4F6" BorderBrush="#374151" BorderThickness="1" Cursor="Hand" Click="OpenExternally_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Image Viewport -->
+        <Grid Grid.Row="1" ClipToBounds="True" Background="#0D0F12"
+              MouseWheel="Viewport_MouseWheel"
+              MouseLeftButtonDown="Viewport_MouseLeftButtonDown"
+              MouseLeftButtonUp="Viewport_MouseLeftButtonUp"
+              MouseMove="Viewport_MouseMove">
+            <Image x:Name="FullImage"
+                   Stretch="Uniform"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="ImgScale" ScaleX="1" ScaleY="1"/>
+                        <TranslateTransform x:Name="ImgTranslate" X="0" Y="0"/>
+                    </TransformGroup>
+                </Image.RenderTransform>
+            </Image>
+
+            <TextBlock x:Name="FallbackText"
+                       Text="Preview not available for this file type."
+                       Foreground="#9CA3AF"
+                       FontSize="14"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Visibility="Collapsed"/>
+
+            <!-- Previous / Next Floating Controls -->
+            <Button x:Name="PrevBtn" Content="‹" Width="44" Height="64"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0"
+                    FontSize="30" Foreground="White" Background="#66000000" BorderThickness="0"
+                    Cursor="Hand" Click="Prev_Click" ToolTip="Previous image (Left Arrow)"/>
+            <Button x:Name="NextBtn" Content="›" Width="44" Height="64"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"
+                    FontSize="30" Foreground="White" Background="#66000000" BorderThickness="0"
+                    Cursor="Hand" Click="Next_Click" ToolTip="Next image (Right Arrow)"/>
+        </Grid>
+
+        <!-- Bottom Status Bar -->
+        <Border Grid.Row="2" Background="#1A1D24" BorderBrush="#2A2F3A" BorderThickness="0,1,0,0" Padding="14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="PathText" FontSize="11.5" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock x:Name="HintText" Grid.Column="1" FontSize="11.5" Foreground="#6B7280" Margin="14,0,0,0" VerticalAlignment="Center"
+                           Text="Scroll to zoom  •  Drag to pan  •  Double-click to toggle 100%  •  ← / → navigate  •  Esc close"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

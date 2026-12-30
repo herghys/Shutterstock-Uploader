@@ -1,0 +1,73 @@
+<Window x:Class="ShutterstockUploader.BrowserSyncWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Browser Sync (Userscript)"
+        Width="480"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#F0F0F0"
+        FontFamily="Segoe UI"
+        FontSize="12">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="White" BorderBrush="#D9D9D9" BorderThickness="0,0,0,1" Padding="18,12">
+            <StackPanel>
+                <TextBlock Text="Browser Sync" FontSize="14" FontWeight="SemiBold" Foreground="#111111"/>
+                <TextBlock x:Name="BridgeStatusText" Text="Checking listener…" FontSize="11.5" Foreground="#555555" Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="18,14">
+            <GroupBox Header="How to connect" Padding="10" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run FontWeight="SemiBold" Text="1."/> Install the Tampermonkey / Violentmonkey userscript.
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" Margin="14,0,0,10">
+                        <Button x:Name="CopyScriptBtn" Content="Copy Userscript" Padding="10,3" Click="CopyScript_Click"/>
+                        <Button Content="Open Folder" Padding="10,3" Margin="6,0,0,0" Click="OpenScriptFolder_Click"/>
+                    </StackPanel>
+
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run FontWeight="SemiBold" Text="2."/> Open (or refresh) your Shutterstock Portfolio page.
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" Margin="14,0,0,10">
+                        <Button Content="Open Shutterstock Portfolio" Padding="10,3" Click="OpenPortfolio_Click"/>
+                    </StackPanel>
+
+                    <TextBlock TextWrapping="Wrap">
+                        <Run FontWeight="SemiBold" Text="3."/> The widget dot in your browser turns green and syncs automatically as you visit tabs.
+                    </TextBlock>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Latest synced counts" Padding="10" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="CountsLeftText" Grid.Column="0" Text="Not submitted: —&#x0a;Pending: —" LineHeight="20"/>
+                    <TextBlock x:Name="CountsMidText" Grid.Column="1" Text="Reviewed: —&#x0a;Catalog: —" LineHeight="20"/>
+                    <TextBlock x:Name="LastSyncText" Grid.Column="2" Text="Total saved: —&#x0a;Last sync: Never" LineHeight="20" Foreground="#555555"/>
+                </Grid>
+            </GroupBox>
+
+            <TextBlock x:Name="FeedbackText" FontSize="11" Foreground="#067647" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#F0F0F0" BorderBrush="#D9D9D9" BorderThickness="0,1,0,0" Padding="18,10">
+            <Grid>
+                <Button Content="Import JSON…" Padding="10,3" HorizontalAlignment="Left" Click="ImportJson_Click" ToolTip="Import a JSON file exported from the userscript"/>
+                <Button Content="Close" Width="76" Height="25" HorizontalAlignment="Right" IsCancel="True" IsDefault="True"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

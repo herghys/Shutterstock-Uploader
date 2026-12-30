@@ -1,0 +1,281 @@
+<Window x:Class="ShutterstockUploader.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings"
+        Width="620"
+        Height="640"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource ChromeBgBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        ResizeMode="CanMinimize">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0">
+                <!-- Folders -->
+                <GroupBox Header="Folders" Padding="12" Margin="0,0,0,12" BorderBrush="{StaticResource DividerBrush}" Background="White">
+                    <StackPanel>
+                        <TextBlock Text="Base photos folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="BaseFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="BrowseBaseFolder_Click"/>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Commercial folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="CommercialFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseCommercialFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="CommercialResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Editorial folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="EditorialFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseEditorialFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="EditorialResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Scrap folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ScrapFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseScrapFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="ScrapResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Flagged folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="FlaggedFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseFlaggedFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="FlaggedResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Accepted folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="AcceptedFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseAcceptedFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="AcceptedResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Rejected folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="RejectedFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseRejectedFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="RejectedResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Uploaded folder (for history sync)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="UploadedFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseUploadedFolder_Click"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Uploaded CSV / Excel (optional)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="UploadedCsvBox" Style="{StaticResource ModernTextBox}"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseUploadedCsv_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Metadata folder (auto-imports all .csv and .xlsx)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="MetadataFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                            <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseMetadataFolder_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="MetadataResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,-4,0,8" TextTrimming="CharacterEllipsis"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <CheckBox x:Name="AutoScanCheck" Content="Scan folders on startup" Margin="0,0,16,0" FontSize="12"/>
+                            <CheckBox x:Name="HideUploadedCheck" Content="Hide uploaded by default" Margin="0,0,16,0" FontSize="12"/>
+                            <CheckBox x:Name="MoveAfterUploadCheck" Content="Move to Uploaded folder after transfer" FontSize="12"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- FTPS Login -->
+                <GroupBox Header="Shutterstock FTPS Login" Padding="12" Margin="0,0,0,12" BorderBrush="{StaticResource DividerBrush}" Background="White">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Saved encrypted with Windows DPAPI for the current user." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CredentialStatusBadge" Grid.Column="1" Text="Not saved" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}"/>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Host" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="HostBox" Style="{StaticResource ModernTextBox}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Port" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="PortBox" Style="{StaticResource ModernTextBox}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Remote folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="RemoteDirBox" Style="{StaticResource ModernTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Username or email" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="UsernameBox" Style="{StaticResource ModernTextBox}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Password" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" CornerRadius="4" Background="White">
+                                        <Grid>
+                                            <PasswordBox x:Name="PasswordInput" Padding="8,5" FontSize="12.5" BorderThickness="0" Background="Transparent" PasswordChanged="PasswordInput_PasswordChanged"/>
+                                            <TextBox x:Name="PasswordVisibleBox" Padding="8,5" FontSize="12.5" BorderThickness="0" Background="Transparent" Visibility="Collapsed" TextChanged="PasswordVisibleBox_TextChanged"/>
+                                        </Grid>
+                                    </Border>
+                                    <ToggleButton x:Name="ShowPasswordToggle" Grid.Column="1" Width="30" Margin="4,0,0,0" FontFamily="Segoe MDL2 Assets" Content="&#xE7B3;" FontSize="13" Background="White" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" Cursor="Hand" ToolTip="Show / hide password" Checked="ShowPasswordToggle_Changed" Unchecked="ShowPasswordToggle_Changed"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,10">
+                            <CheckBox x:Name="ExplicitTlsCheck" Content="Explicit TLS (FTPS)" Margin="0,0,16,0" FontSize="12"/>
+                            <CheckBox x:Name="TrustCertCheck" Content="Trust server certificate" FontSize="12"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="TestConnectionBtn" Content="Test connection" Style="{StaticResource SecondaryButton}" Click="TestConnection_Click"/>
+                            <Button Content="Delete saved login" Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="DeleteCredentials_Click"/>
+                            <TextBlock x:Name="TestResultText" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="290"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Data file paths -->
+                <GroupBox Header="Local Data Files" Padding="10" BorderBrush="{StaticResource DividerBrush}" Background="White">
+                    <StackPanel>
+                        <TextBlock x:Name="ConfigPathText" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
+                        <TextBlock x:Name="CredentialsPathText" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
+                        <TextBlock x:Name="DatabasePathText" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" Style="{StaticResource SecondaryButton}" MinWidth="84" Click="Cancel_Click"/>
+            <Button Content="Save" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="8,0,0,0" Click="Save_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

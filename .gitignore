@@ -1,0 +1,24 @@
+# Build & publish output
+bin/
+obj/
+publish/
+*.zip
+
+# IDE & OS
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+Thumbs.db
+Desktop.ini
+
+# Local runtime config, database & encrypted credentials (never commit)
+appconfig.json
+config.json
+credentials.json
+credentials.dat
+latest_status.json
+*.db
+*.db-shm
+*.db-wal
