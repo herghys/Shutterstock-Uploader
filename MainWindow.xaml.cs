@@ -224,7 +224,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                RebuildFilterOptions();
+                // Avoid tearing down the DataGrid if filter results didn't change
                 ApplyFilter();
                 UpdateStats();
                 StatusText.Text = $"Userscript synced {upserted} item(s) from '{payload.Tab}' tab at {syncedAtUtc.ToLocalTime():HH:mm:ss}.";
@@ -469,6 +469,11 @@ public partial class MainWindow : Window
             var folderRecords = await Task.Run(() => _scannerService.ReadUploadedFolder(_config.ResolvedUploadedPath));
             var csvRecords = await Task.Run(() => _scannerService.ReadAllUploadedFromMetadata(_config));
             var metadataMap = await Task.Run(() => _scannerService.ReadMetadataFromCsvs(_config));
+            var metadataOverrides = await _databaseService.GetAllMetadataOverridesAsync();
+
+            // SQLite user edits take precedence over CSV/Excel metadata
+            foreach (var kv in metadataOverrides)
+                metadataMap[kv.Key] = new MediaMetadata(kv.Key, kv.Value.Description, kv.Value.Categories, kv.Value.Tags);
 
             var folderMap = folderRecords.ToDictionary(r => r.FileName, StringComparer.OrdinalIgnoreCase);
             var csvMap = csvRecords.ToDictionary(r => r.FileName, StringComparer.OrdinalIgnoreCase);
@@ -608,7 +613,7 @@ public partial class MainWindow : Window
         var catMatchAll = CatAllRadio.IsChecked == true;
         var tagMatchAll = TagAllRadio.IsChecked == true;
 
-        _filteredItems.Clear();
+        var nextFiltered = new List<MediaItem>(_allItems.Count);
         foreach (var item in _allItems)
         {
             if (selectedTypes.Count > 0 && !selectedTypes.Contains(item.Category))
@@ -657,7 +662,20 @@ public partial class MainWindow : Window
                     continue;
             }
 
-            _filteredItems.Add(item);
+            nextFiltered.Add(item);
+        }
+
+        // Only mutate the bound ObservableCollection when membership/order actually changes (prevents blinking)
+        var unchanged = nextFiltered.Count == _filteredItems.Count &&
+                        !nextFiltered.Where((t, idx) => !ReferenceEquals(t, _filteredItems[idx])).Any();
+        if (!unchanged)
+        {
+            var prevSelected = LocalFilesGrid.SelectedItem as MediaItem;
+            _filteredItems.Clear();
+            foreach (var item in nextFiltered)
+                _filteredItems.Add(item);
+            if (prevSelected is not null && nextFiltered.Contains(prevSelected))
+                LocalFilesGrid.SelectedItem = prevSelected;
         }
 
         UpdateFilterButtonBadge(
@@ -1370,10 +1388,7 @@ public partial class MainWindow : Window
         DetailPortalText.Text = row.StateLabel;
         DetailReasonText.Text = string.IsNullOrWhiteSpace(row.RejectionReason) ? "—" : row.RejectionReason;
         DetailLocationText.Text = "—";
-        DetailMetaCategoriesText.Text = "—";
-        DetailTagsText.Text = "—";
-        CopyCategoriesBtn.IsEnabled = false;
-        CopyTagsBtn.IsEnabled = false;
+        SetMetadataEditorState(null, string.Empty, string.Empty, string.Empty, isEditable: false);
     }
 
     private void RemoteFilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1400,10 +1415,7 @@ public partial class MainWindow : Window
         DetailPortalText.Text = "—";
         DetailReasonText.Text = "—";
         DetailLocationText.Text = remote.FullPath;
-        DetailMetaCategoriesText.Text = "—";
-        DetailTagsText.Text = "—";
-        CopyCategoriesBtn.IsEnabled = false;
-        CopyTagsBtn.IsEnabled = false;
+        SetMetadataEditorState(null, string.Empty, string.Empty, string.Empty, isEditable: false);
     }
 
     private static RemoteTreeNode? FindTreeNode(IEnumerable<RemoteTreeNode> nodes, string fullPath)
@@ -1556,6 +1568,52 @@ public partial class MainWindow : Window
         if (value.Contains(',') || value.Contains('"') || value.Contains('\r') || value.Contains('\n'))
             return $"\"{value.Replace("\"", "\"\"")}\"";
         return value;
+    }
+
+    private async void SwitchToCommercial_Click(object sender, RoutedEventArgs e)
+    {
+        await SwitchContentTypeAsync("Commercial");
+    }
+
+    private async void SwitchToEditorial_Click(object sender, RoutedEventArgs e)
+    {
+        await SwitchContentTypeAsync("Editorial");
+    }
+
+    private async Task SwitchContentTypeAsync(string targetType)
+    {
+        var targets = _allItems.Where(i => i.IsSelected).ToList();
+        if (targets.Count == 0)
+            targets = LocalFilesGrid.SelectedItems.OfType<MediaItem>().ToList();
+        if (targets.Count == 0) return;
+
+        var targetFolder = targetType == "Editorial"
+            ? _config.ResolvedEditorialPath
+            : _config.ResolvedCommercialPath;
+
+        var moved = 0;
+        foreach (var item in targets)
+        {
+            if (item.Category.Equals(targetType, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (TryMoveFileToFolder(item.FullPath, targetFolder, out _))
+            {
+                await _databaseService.UpdateUploadedCategoryAsync(item.FileName, targetType);
+                moved++;
+            }
+            item.IsSelected = false;
+        }
+
+        if (moved > 0)
+        {
+            await ScanAndReconcileAsync();
+            StatusText.Text = $"Switched {moved} file(s) to {targetType}.";
+        }
+        else
+        {
+            StatusText.Text = $"No files needed switching to {targetType}.";
+        }
     }
 
     private async void MarkUploaded_Click(object sender, RoutedEventArgs e)
@@ -2037,8 +2095,17 @@ public partial class MainWindow : Window
 
     private async void LocalFilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var selected = LocalFilesGrid.SelectedItem as MediaItem;
-        await LoadPreviewAsync(selected);
+        if (LocalFilesGrid.SelectedItem is MediaItem selected)
+        {
+            await LoadPreviewAsync(selected);
+            return;
+        }
+
+        // Keep current preview & metadata editor intact while the user is clicking/editing inside the Details pane
+        if (PreviewPane.IsKeyboardFocusWithin && _previewItem is not null)
+            return;
+
+        await LoadPreviewAsync(null);
     }
 
     private void LocalFilesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -2146,6 +2213,123 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SetMetadataEditorState(MediaItem? item, string description, string categories, string tags, bool isEditable)
+    {
+        DetailDescriptionBox.Text = description;
+        DetailMetaCategoriesBox.Text = categories;
+        DetailTagsBox.Text = tags;
+
+        DetailDescriptionBox.IsReadOnly = !isEditable;
+        DetailMetaCategoriesBox.IsReadOnly = !isEditable;
+        DetailTagsBox.IsReadOnly = !isEditable;
+
+        var bg = isEditable ? Brushes.White : new SolidColorBrush(Color.FromRgb(243, 244, 246));
+        DetailDescriptionBox.Background = bg;
+        DetailMetaCategoriesBox.Background = bg;
+        DetailTagsBox.Background = bg;
+
+        SaveMetadataBtn.IsEnabled = isEditable && item is not null;
+        CopyDescriptionBtn.IsEnabled = !string.IsNullOrWhiteSpace(description);
+        CopyCategoriesBtn.IsEnabled = !string.IsNullOrWhiteSpace(categories);
+        CopyTagsBtn.IsEnabled = !string.IsNullOrWhiteSpace(tags);
+
+        MetadataLockText.Text = item is null
+            ? string.Empty
+            : isEditable
+                ? "Editable"
+                : $"Read-only ({item.StateDisplay})";
+    }
+
+    private async void SaveMetadata_Click(object sender, RoutedEventArgs e)
+    {
+        if (_previewItem is null || !_previewItem.IsMetadataEditable)
+            return;
+
+        var validCats = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Abstract", "Animals/Wildlife", "Arts", "Backgrounds/Textures",
+            "Beauty/Fashion", "Buildings/Landmarks", "Business/Finance",
+            "Celebrities", "Education", "Food and drink", "Healthcare/Medical",
+            "Holidays", "Industrial", "Interiors", "Miscellaneous", "Nature",
+            "Objects", "Parks/Outdoor", "People", "Religion", "Science",
+            "Signs/Symbols", "Sports/Recreation", "Technology", "Transportation",
+            "Vintage"
+        };
+        var canonicalMap = validCats.ToDictionary(c => c, c => c, StringComparer.OrdinalIgnoreCase);
+
+        var desc = DetailDescriptionBox.Text.Trim();
+        var rawCats = DetailMetaCategoriesBox.Text
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var invalidCats = rawCats.Where(c => !canonicalMap.ContainsKey(c)).ToList();
+        if (invalidCats.Count > 0)
+        {
+            MessageBox.Show(this,
+                $"Unknown Shutterstock category: {string.Join(", ", invalidCats)}\nPlease use valid Shutterstock categories (max 2).",
+                "Invalid Category", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var cleanCats = rawCats.Select(c => canonicalMap[c]).Distinct(StringComparer.Ordinal).Take(2).ToList();
+        var tags = DetailTagsBox.Text
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        await _databaseService.UpsertMetadataOverrideAsync(_previewItem.FileName, desc, cleanCats, tags);
+
+        _previewItem.Description = desc;
+        _previewItem.MetadataCategories = cleanCats;
+        _previewItem.Tags = tags;
+
+        if (_previewItem.IsAlreadyUploaded && _previewItem.State is WorkflowState.NeedsAttention or WorkflowState.ReadyToSubmit)
+        {
+            var pRow = FindPortfolioMatch(_previewItem.FileName);
+            if (pRow is null)
+                _previewItem.State = _previewItem.HasCompleteMetadata ? WorkflowState.ReadyToSubmit : WorkflowState.NeedsAttention;
+        }
+
+        SetMetadataEditorState(
+            _previewItem,
+            desc,
+            string.Join(", ", cleanCats),
+            string.Join(", ", tags),
+            _previewItem.IsMetadataEditable);
+
+        var keepItem = _previewItem;
+        RebuildFilterOptions();
+        ApplyFilter();
+        UpdateStats();
+
+        if (keepItem is not null && _filteredItems.Contains(keepItem))
+        {
+            LocalFilesGrid.SelectedItem = keepItem;
+            LocalFilesGrid.ScrollIntoView(keepItem);
+        }
+
+        StatusText.Text = $"Saved metadata for '{keepItem?.FileName}' ({cleanCats.Count} categories, {tags.Count} tags).";
+    }
+
+    private void CopyFileName_Click(object sender, RoutedEventArgs e)
+    {
+        var text = PreviewFileNameText.Text.Trim();
+        if (string.IsNullOrEmpty(text) || text == "No file selected")
+            return;
+        Clipboard.SetText(text);
+        StatusText.Text = $"Copied filename: {text}";
+    }
+
+    private void CopyDescription_Click(object sender, RoutedEventArgs e)
+    {
+        var text = DetailDescriptionBox.Text.Trim();
+        if (string.IsNullOrEmpty(text))
+            return;
+        Clipboard.SetText(text);
+        StatusText.Text = "Copied description to clipboard.";
+    }
+
     private void CopyCategories_Click(object sender, RoutedEventArgs e)
     {
         if (_previewItem is null || _previewItem.MetadataCategories.Count == 0)
@@ -2196,6 +2380,7 @@ public partial class MainWindow : Window
             PreviewPlaceholderText.Text = "Select a file to preview";
             PreviewPlaceholderText.Visibility = Visibility.Visible;
             PreviewFileNameText.Text = "No file selected";
+        CopyFileNameBtn.IsEnabled = false;
             ShowFullImageBtn.IsEnabled = false;
             RevealFileBtn.IsEnabled = false;
             DetailTypeText.Text = "—";
@@ -2209,14 +2394,12 @@ public partial class MainWindow : Window
             DetailPortalText.Text = "—";
             DetailReasonText.Text = "—";
             DetailLocationText.Text = "—";
-            DetailMetaCategoriesText.Text = "—";
-            DetailTagsText.Text = "—";
-            CopyCategoriesBtn.IsEnabled = false;
-            CopyTagsBtn.IsEnabled = false;
+            SetMetadataEditorState(null, string.Empty, string.Empty, string.Empty, isEditable: false);
             return;
         }
 
         PreviewFileNameText.Text = item.FileName;
+        CopyFileNameBtn.IsEnabled = !string.IsNullOrWhiteSpace(item.FileName);
         ShowFullImageBtn.IsEnabled = true;
         RevealFileBtn.IsEnabled = File.Exists(item.FullPath);
 
@@ -2231,10 +2414,12 @@ public partial class MainWindow : Window
         DetailPortalText.Text = item.PortalBadge;
         DetailReasonText.Text = string.IsNullOrWhiteSpace(item.RejectionReason) ? "—" : item.RejectionReason;
         DetailLocationText.Text = Path.GetDirectoryName(item.FullPath) ?? item.FullPath;
-        DetailMetaCategoriesText.Text = item.MetadataCategoriesDisplay;
-        DetailTagsText.Text = item.TagsDisplay;
-        CopyCategoriesBtn.IsEnabled = item.MetadataCategories.Count > 0;
-        CopyTagsBtn.IsEnabled = item.Tags.Count > 0;
+        SetMetadataEditorState(
+            item,
+            item.Description,
+            string.Join(", ", item.MetadataCategories),
+            string.Join(", ", item.Tags),
+            item.IsMetadataEditable);
 
         if (!File.Exists(item.FullPath) || !PreviewableImageExtensions.Contains(item.Extension))
         {

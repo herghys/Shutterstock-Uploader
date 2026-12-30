@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shutterstock Contributor Sync (WPF Bridge)
 // @namespace    https://submit.shutterstock.com/
-// @version      1.3.3
+// @version      1.3.4
 // @description  Syncs Shutterstock portfolio tab counts, WorkflowState, and correction/rejection notes to the local ShutterstockUploader WPF app (127.0.0.1:47821).
 // @author       Herghys
 // @match        https://submit.shutterstock.com/*
@@ -176,7 +176,7 @@
                 if (ct.includes('application/json') && (reqUrl.includes('shutterstock.com') || reqUrl.startsWith('/'))) {
                     response.clone().json().then(data => {
                         inspectJsonObject(data, detectTabFromUrl(location.href));
-                        scheduleAutoSync();
+                        renderWidget();
                     }).catch(() => {});
                 }
             } catch (_) {}
@@ -199,7 +199,7 @@
                 if (ct.includes('application/json') && (urlStr.includes('shutterstock.com') || urlStr.startsWith('/'))) {
                     const data = JSON.parse(this.responseText);
                     inspectJsonObject(data, detectTabFromUrl(location.href));
-                    scheduleAutoSync();
+                    renderWidget();
                 }
             } catch (_) {}
         });
@@ -618,15 +618,19 @@
         const observer = new MutationObserver(() => {
             if (location.href !== lastUrl) {
                 lastUrl = location.href;
-                scheduleAutoSync();
+                renderWidget();
             }
         });
         observer.observe(document.body, { childList: true, subtree: true });
 
         ensureWidget();
         checkHealth();
-        setInterval(checkHealth, 15000);
-        setTimeout(scheduleAutoSync, 2000);
+        setInterval(checkHealth, 30000);
+        // Sync once on initial page load only; subsequent syncs happen only on clicking Sync Now
+        setTimeout(() => {
+            if (location.href.includes('/portfolio'))
+                syncNow(false);
+        }, 2500);
     }
 
     bootUi();
