@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Shutterstock Contributor Sync (WPF Bridge)
 // @namespace    https://submit.shutterstock.com/
-// @version      1.3.4
-// @description  Syncs Shutterstock portfolio tab counts, WorkflowState, and correction/rejection notes to the local ShutterstockUploader WPF app (127.0.0.1:47821).
+// @version      1.4.0
+// @description  Syncs ALL Shutterstock portfolio tabs (Not submitted, Pending, Recently reviewed, Correction history, Marketplace catalog) in one click to the local ShutterstockUploader WPF app (127.0.0.1:47821).
 // @author       Herghys
 // @match        https://submit.shutterstock.com/*
 // @grant        GM_xmlhttpRequest
@@ -394,6 +394,16 @@
     function buildPayload() {
         scrapeTabCounts();
         scrapeVisibleCards();
+
+        // Prune stale ghost not_submitted items when Shutterstock explicitly shows Not submitted (0)
+        if (state.counts.not_submitted === 0) {
+            for (const [k, v] of state.capturedItems.entries()) {
+                if (v.tabState === 'not_submitted') {
+                    state.capturedItems.delete(k);
+                }
+            }
+        }
+
         return {
             pageUrl: location.href,
             capturedAt: new Date().toISOString(),
@@ -448,7 +458,7 @@
                         const btn = document.getElementById('ss-sync-btn');
                         if (btn) {
                             btn.textContent = `Synced (${payload.items.length})`;
-                            setTimeout(() => { btn.textContent = 'Sync Now'; }, 1800);
+                            setTimeout(() => { btn.textContent = 'Sync Tab'; }, 1800);
                         }
                     }
                 } else {
@@ -524,8 +534,9 @@
             <div id="ss-wpf-body" style="padding:10px;">
                 <div id="ss-wpf-status" style="font-size:11px;color:#4b5563;margin-bottom:6px;">Checking WPF bridge…</div>
                 <div id="ss-wpf-counts" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px;font-size:11px;"></div>
-                <div style="display:flex;gap:6px;">
-                    <button id="ss-sync-btn" style="flex:1;padding:6px 8px;background:#ee2b24;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Sync Now</button>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <button id="ss-sync-all-btn" style="flex:1;padding:6px 8px;background:#111827;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;" title="Automatically visit & sync all 5 portfolio tabs">Sync All</button>
+                    <button id="ss-sync-btn" style="flex:1;padding:6px 8px;background:#ee2b24;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;" title="Sync current tab only">Sync Tab</button>
                     <button id="ss-dl-btn" style="padding:6px 8px;background:#f3f4f6;color:#111827;border:1px solid #d1d5db;border-radius:6px;cursor:pointer;" title="Export JSON">JSON</button>
                 </div>
             </div>
@@ -576,6 +587,7 @@
             try { localStorage.setItem('ss_wpf_widget_pos', JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) })); } catch (_) {}
         });
 
+        document.getElementById('ss-sync-all-btn').addEventListener('click', () => startSyncAll());
         document.getElementById('ss-sync-btn').addEventListener('click', () => syncNow(true));
         document.getElementById('ss-dl-btn').addEventListener('click', downloadJson);
     }
@@ -608,6 +620,97 @@
         `;
     }
 
+    // ------------------------------------------------------------------------
+    // One-click Sync All (walks each real Shutterstock portfolio tab)
+    // ------------------------------------------------------------------------
+    const SYNC_ALL_URLS = [
+        'https://submit.shutterstock.com/portfolio/not_submitted/photo',
+        'https://submit.shutterstock.com/portfolio/pending/photo',
+        'https://submit.shutterstock.com/portfolio/reviewed/photo',
+        'https://submit.shutterstock.com/portfolio/correction_history/photo',
+        'https://submit.shutterstock.com/portfolio/catalog/photo'
+    ];
+
+    function startSyncAll() {
+        const queue = SYNC_ALL_URLS.slice();
+        sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
+        sessionStorage.setItem('ss_wpf_sync_all_origin', location.href);
+        runNextSyncAllStep();
+    }
+
+    function runNextSyncAllStep() {
+        const raw = sessionStorage.getItem('ss_wpf_sync_all_queue');
+        if (!raw) return;
+
+        let queue;
+        try { queue = JSON.parse(raw); } catch (_) { sessionStorage.removeItem('ss_wpf_sync_all_queue'); return; }
+
+        if (!Array.isArray(queue) || queue.length === 0) {
+            sessionStorage.removeItem('ss_wpf_sync_all_queue');
+            const origin = sessionStorage.getItem('ss_wpf_sync_all_origin');
+            sessionStorage.removeItem('ss_wpf_sync_all_origin');
+            const btn = document.getElementById('ss-sync-all-btn');
+            if (btn) {
+                btn.textContent = 'All Synced!';
+                setTimeout(() => { btn.textContent = 'Sync All'; }, 2500);
+            }
+            if (origin && location.href !== origin) {
+                location.href = origin;
+            }
+            return;
+        }
+
+        const nextUrl = queue[0];
+        const nextTab = detectTabFromUrl(nextUrl);
+        const curTab = detectTabFromUrl(location.href);
+
+        if (curTab !== nextTab) {
+            // Navigate via SPA tab link if available so we keep in-memory state, else full navigation
+            const tabLink = findTabLinkFor(nextTab);
+            if (tabLink) {
+                tabLink.click();
+                setTimeout(() => {
+                    syncNow(false);
+                    queue.shift();
+                    sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
+                    setTimeout(runNextSyncAllStep, 1200);
+                }, 2200);
+            } else {
+                location.href = nextUrl;
+            }
+            return;
+        }
+
+        const btn = document.getElementById('ss-sync-all-btn');
+        if (btn) btn.textContent = `Syncing ${5 - queue.length + 1}/5…`;
+
+        setTimeout(() => {
+            syncNow(false);
+            queue.shift();
+            sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
+            setTimeout(runNextSyncAllStep, 1000);
+        }, 2200);
+    }
+
+    function findTabLinkFor(tabKey) {
+        const keywords = {
+            not_submitted: 'not submitted',
+            pending: 'pending',
+            reviewed: 'recently reviewed',
+            correction: 'correction history',
+            catalog: 'marketplace catalog'
+        };
+        const target = keywords[tabKey];
+        if (!target) return null;
+
+        const links = document.querySelectorAll('a, button, [role="tab"]');
+        for (const el of links) {
+            const text = (el.textContent || '').trim().toLowerCase();
+            if (text.startsWith(target)) return el;
+        }
+        return null;
+    }
+
     // Watch SPA navigation / DOM updates once document.body exists
     function bootUi() {
         if (!document.body) {
@@ -626,11 +729,16 @@
         ensureWidget();
         checkHealth();
         setInterval(checkHealth, 30000);
-        // Sync once on initial page load only; subsequent syncs happen only on clicking Sync Now
-        setTimeout(() => {
-            if (location.href.includes('/portfolio'))
-                syncNow(false);
-        }, 2500);
+
+        // Resume Sync All queue if mid-walk after navigation; otherwise sync current tab once on startup
+        if (sessionStorage.getItem('ss_wpf_sync_all_queue')) {
+            runNextSyncAllStep();
+        } else {
+            setTimeout(() => {
+                if (location.href.includes('/portfolio'))
+                    syncNow(false);
+            }, 2500);
+        }
     }
 
     bootUi();

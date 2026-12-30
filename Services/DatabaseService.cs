@@ -369,6 +369,15 @@ public sealed class DatabaseService
         snapCmd.Parameters.AddWithValue("$syncedAt", nowIso);
         await snapCmd.ExecuteNonQueryAsync();
 
+        // If Shutterstock explicitly reports Not submitted (0), remove stale ghost not_submitted rows
+        if (payload.Counts.TryGetValue("not_submitted", out var nsCount) && nsCount == 0)
+        {
+            var cleanupCmd = conn.CreateCommand();
+            cleanupCmd.Transaction = tx;
+            cleanupCmd.CommandText = "DELETE FROM portfolio_items WHERE tab_state = 'not_submitted';";
+            await cleanupCmd.ExecuteNonQueryAsync();
+        }
+
         await tx.CommitAsync();
         return (upserted, nowUtc);
     }
