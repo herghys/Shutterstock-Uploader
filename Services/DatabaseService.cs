@@ -82,6 +82,18 @@ public sealed class DatabaseService
                 item_count INTEGER NOT NULL DEFAULT 0,
                 synced_at_utc TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS media_metadata (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                description TEXT NOT NULL DEFAULT '',
+                categories TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
+                updated_at_utc TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_media_metadata_name
+                ON media_metadata(file_name COLLATE NOCASE);
             """;
         await cmd.ExecuteNonQueryAsync();
     }
@@ -237,6 +249,17 @@ public sealed class DatabaseService
         cmd2.Parameters.AddWithValue("$newName", newFileName);
         cmd2.Parameters.AddWithValue("$oldName", oldFileName);
         await cmd2.ExecuteNonQueryAsync();
+
+        var cmd3 = conn.CreateCommand();
+        cmd3.Transaction = tx;
+        cmd3.CommandText = """
+            UPDATE media_metadata
+            SET file_name = $newName
+            WHERE file_name = $oldName COLLATE NOCASE;
+            """;
+        cmd3.Parameters.AddWithValue("$newName", newFileName);
+        cmd3.Parameters.AddWithValue("$oldName", oldFileName);
+        await cmd3.ExecuteNonQueryAsync();
 
         await tx.CommitAsync();
     }
@@ -413,5 +436,69 @@ public sealed class DatabaseService
         {
             return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
+    }
+
+    public async Task<Dictionary<string, (string Description, List<string> Categories, List<string> Tags)>> GetAllMetadataOverridesAsync()
+    {
+        var result = new Dictionary<string, (string, List<string>, List<string>)>(StringComparer.OrdinalIgnoreCase);
+        await using var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync();
+
+        var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT file_name, description, categories, tags FROM media_metadata;";
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var fn = reader.GetString(0);
+            var desc = reader.GetString(1);
+            var cats = reader.GetString(2)
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var tags = reader.GetString(3)
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            result[fn] = (desc, cats, tags);
+        }
+
+        return result;
+    }
+
+    public async Task UpsertMetadataOverrideAsync(string fileName, string description, IEnumerable<string> categories, IEnumerable<string> tags)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync();
+
+        var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO media_metadata (file_name, description, categories, tags, updated_at_utc)
+            VALUES ($fn, $desc, $cats, $tags, $updated)
+            ON CONFLICT(file_name) DO UPDATE SET
+                description = excluded.description,
+                categories = excluded.categories,
+                tags = excluded.tags,
+                updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$fn", fileName.Trim());
+        cmd.Parameters.AddWithValue("$desc", description.Trim());
+        cmd.Parameters.AddWithValue("$cats", string.Join(",", categories));
+        cmd.Parameters.AddWithValue("$tags", string.Join(", ", tags));
+        cmd.Parameters.AddWithValue("$updated", DateTime.UtcNow.ToString("O"));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task UpdateUploadedCategoryAsync(string fileName, string newCategory)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync();
+
+        var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE uploaded_files SET category = $cat WHERE file_name = $fn COLLATE NOCASE;";
+        cmd.Parameters.AddWithValue("$cat", newCategory);
+        cmd.Parameters.AddWithValue("$fn", fileName.Trim());
+        await cmd.ExecuteNonQueryAsync();
     }
 }

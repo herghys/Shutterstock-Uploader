@@ -493,6 +493,8 @@
                             <MenuItem Header="View Full Image" Click="ShowFullImage_Click"/>
                             <MenuItem Header="Reveal in Explorer" Click="RevealFile_Click"/>
                             <MenuItem Header="Rename… (F2)" Click="RenameLocalFile_Click"/>
+                            <MenuItem Header="Switch to Commercial" Click="SwitchToCommercial_Click"/>
+                            <MenuItem Header="Switch to Editorial" Click="SwitchToEditorial_Click"/>
                             <Separator/>
                             <MenuItem Header="Mark as Uploaded" Click="MarkUploaded_Click"/>
                             <MenuItem Header="Mark as Needs Attention" Click="MarkNeedsAttention_Click"/>
@@ -597,7 +599,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Width="40" Height="28" Background="#F1F3F5" CornerRadius="2" ClipToBounds="True" Margin="4,0" VerticalAlignment="Center">
-                                        <Image Source="{Binding FullPath, Converter={StaticResource ThumbConverter}, IsAsync=True}"
+                                        <Image Source="{Binding FullPath, Converter={StaticResource ThumbConverter}}"
                                                Stretch="UniformToFill"
                                                RenderOptions.BitmapScalingMode="LowQuality"/>
                                     </Border>
@@ -918,7 +920,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Width="40" Height="28" Background="#F1F3F5" CornerRadius="2" ClipToBounds="True" Margin="4,0" VerticalAlignment="Center">
-                                        <Image Source="{Binding LocalPath, Converter={StaticResource ThumbConverter}, IsAsync=True}"
+                                        <Image Source="{Binding LocalPath, Converter={StaticResource ThumbConverter}}"
                                                Stretch="UniformToFill"
                                                RenderOptions.BitmapScalingMode="LowQuality"/>
                                     </Border>
@@ -978,13 +980,39 @@
                             </Grid>
                         </Border>
 
-                        <TextBlock x:Name="PreviewFileNameText"
-                                   Text="No file selected"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,12,0,10"/>
+                        <Grid Margin="0,12,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="PreviewFileNameText"
+                                     Text="No file selected"
+                                     FontSize="13"
+                                     FontWeight="SemiBold"
+                                     Foreground="{StaticResource TextPrimaryBrush}"
+                                     TextWrapping="Wrap"
+                                     IsReadOnly="True"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     Padding="0"
+                                     VerticalAlignment="Center"/>
+                            <Button x:Name="CopyFileNameBtn"
+                                    Grid.Column="1"
+                                    Content="&#xE8C8;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="11.5"
+                                    Width="24" Height="22"
+                                    Margin="6,0,0,0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{StaticResource TextMutedBrush}"
+                                    Cursor="Hand"
+                                    VerticalAlignment="Top"
+                                    IsEnabled="False"
+                                    ToolTip="Copy filename"
+                                    Click="CopyFileName_Click"/>
+                        </Grid>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                             <Button x:Name="ShowFullImageBtn"
@@ -1025,76 +1053,149 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Type" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailTypeText" Grid.Row="0" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailTypeText" Grid.Row="0" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="Folder" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailCategoryText" Grid.Row="1" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailCategoryText" Grid.Row="1" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="Size" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailSizeText" Grid.Row="2" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailSizeText" Grid.Row="2" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Dimensions" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailDimensionsText" Grid.Row="3" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailDimensionsText" Grid.Row="3" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Modified" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailModifiedText" Grid.Row="4" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailModifiedText" Grid.Row="4" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Upload" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailStatusText" Grid.Row="5" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailStatusText" Grid.Row="5" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Uploaded" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailUploadedAtText" Grid.Row="6" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailUploadedAtText" Grid.Row="6" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="On FTPS" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailRemoteText" Grid.Row="7" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DetailRemoteText" Grid.Row="7" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="8" Grid.Column="0" Text="Portal" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailPortalText" Grid.Row="8" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap"/>
+                            <TextBox x:Name="DetailPortalText" Grid.Row="8" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="9" Grid.Column="0" Text="Review note" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailReasonText" Grid.Row="9" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap"/>
+                            <TextBox x:Name="DetailReasonText" Grid.Row="9" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
 
                             <TextBlock Grid.Row="10" Grid.Column="0" Text="Location" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,7"/>
-                            <TextBlock x:Name="DetailLocationText" Grid.Row="10" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap"/>
-
-                            <StackPanel Grid.Row="11" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,0,7">
-                                <TextBlock Text="Categories" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="CopyCategoriesBtn"
-                                        Content="&#xE8C8;"
-                                        FontFamily="Segoe MDL2 Assets"
-                                        FontSize="10.5"
-                                        Width="20" Height="18"
-                                        Margin="4,0,0,0"
-                                        Padding="0"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Foreground="{StaticResource TextMutedBrush}"
-                                        Cursor="Hand"
-                                        IsEnabled="False"
-                                        ToolTip="Copy categories"
-                                        Click="CopyCategories_Click"/>
-                            </StackPanel>
-                            <TextBlock x:Name="DetailMetaCategoriesText" Grid.Row="11" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap"/>
-
-                            <StackPanel Grid.Row="12" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
-                                <TextBlock Text="Tags" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="CopyTagsBtn"
-                                        Content="&#xE8C8;"
-                                        FontFamily="Segoe MDL2 Assets"
-                                        FontSize="10.5"
-                                        Width="20" Height="18"
-                                        Margin="4,0,0,0"
-                                        Padding="0"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Foreground="{StaticResource TextMutedBrush}"
-                                        Cursor="Hand"
-                                        IsEnabled="False"
-                                        ToolTip="Copy tags"
-                                        Click="CopyTags_Click"/>
-                            </StackPanel>
-                            <TextBlock x:Name="DetailTagsText" Grid.Row="12" Grid.Column="1" Text="—" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                            <TextBox x:Name="DetailLocationText" Grid.Row="10" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,7" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"/>
                         </Grid>
+
+                        <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10,0,10"/>
+
+                        <!-- Editable Metadata Section (enabled for Draft / Needs attention / Ready to submit / Correction needed) -->
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Metadata" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="MetadataLockText" Grid.Column="1" Text="" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock Text="Description" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Button x:Name="CopyDescriptionBtn"
+                                    Content="&#xE8C8;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="10.5"
+                                    Width="20" Height="18"
+                                    Margin="4,0,0,0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{StaticResource TextMutedBrush}"
+                                    Cursor="Hand"
+                                    IsEnabled="False"
+                                    ToolTip="Copy description"
+                                    Click="CopyDescription_Click"/>
+                        </StackPanel>
+                        <TextBox x:Name="DetailDescriptionBox"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="46"
+                                 MaxHeight="100"
+                                 VerticalScrollBarVisibility="Auto"
+                                 FontSize="11.5"
+                                 Padding="6,4"
+                                 BorderBrush="{StaticResource BorderBrushLight}"
+                                 BorderThickness="1"
+                                 Background="White"
+                                 IsReadOnly="True"
+                                 Margin="0,0,0,8"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock Text="Categories" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Button x:Name="CopyCategoriesBtn"
+                                    Content="&#xE8C8;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="10.5"
+                                    Width="20" Height="18"
+                                    Margin="4,0,0,0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{StaticResource TextMutedBrush}"
+                                    Cursor="Hand"
+                                    IsEnabled="False"
+                                    ToolTip="Copy categories"
+                                    Click="CopyCategories_Click"/>
+                        </StackPanel>
+                        <TextBox x:Name="DetailMetaCategoriesBox"
+                                 FontSize="11.5"
+                                 Padding="6,4"
+                                 BorderBrush="{StaticResource BorderBrushLight}"
+                                 BorderThickness="1"
+                                 Background="White"
+                                 IsReadOnly="True"
+                                 Margin="0,0,0,8"
+                                 ToolTip="Comma-separated Shutterstock categories (max 2)"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock Text="Tags" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Button x:Name="CopyTagsBtn"
+                                    Content="&#xE8C8;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="10.5"
+                                    Width="20" Height="18"
+                                    Margin="4,0,0,0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{StaticResource TextMutedBrush}"
+                                    Cursor="Hand"
+                                    IsEnabled="False"
+                                    ToolTip="Copy tags"
+                                    Click="CopyTags_Click"/>
+                        </StackPanel>
+                        <TextBox x:Name="DetailTagsBox"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="72"
+                                 MaxHeight="150"
+                                 VerticalScrollBarVisibility="Auto"
+                                 FontSize="11"
+                                 Padding="6,4"
+                                 BorderBrush="{StaticResource BorderBrushLight}"
+                                 BorderThickness="1"
+                                 Background="White"
+                                 IsReadOnly="True"
+                                 Margin="0,0,0,8"
+                                 ToolTip="Comma-separated keywords/tags"/>
+
+                        <Button x:Name="SaveMetadataBtn"
+                                Content="Save metadata"
+                                Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Right"
+                                Padding="12,5"
+                                FontSize="12"
+                                IsEnabled="False"
+                                Click="SaveMetadata_Click"/>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

@@ -51,6 +51,13 @@ public sealed class MediaItem : INotifyPropertyChanged
         MetadataCategories.Count > 0 &&
         Tags.Count > 0;
 
+    /// <summary>Metadata can be edited when Draft, Needs attention, Ready to submit, or Correction needed.</summary>
+    public bool IsMetadataEditable =>
+        State is WorkflowState.Draft
+              or WorkflowState.NeedsAttention
+              or WorkflowState.ReadyToSubmit
+              or WorkflowState.CorrectionNeeded;
+
     public required string FileName { get; init; }
     public required string FullPath { get; init; }
     public required string Category { get; init; } // "Commercial" or "Editorial"
