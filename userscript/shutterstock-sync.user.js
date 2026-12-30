@@ -3,7 +3,7 @@
 // @namespace    https://submit.shutterstock.com/
 // @version      1.3.3
 // @description  Syncs Shutterstock portfolio tab counts, WorkflowState, and correction/rejection notes to the local ShutterstockUploader WPF app (127.0.0.1:47821).
-// @author       ShutterstockUploader
+// @author       Herghys
 // @match        https://submit.shutterstock.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
