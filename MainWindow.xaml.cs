@@ -224,7 +224,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                // Avoid tearing down the DataGrid if filter results didn't change
+                RebuildFilterOptions();
                 ApplyFilter();
                 UpdateStats();
                 StatusText.Text = $"Userscript synced {upserted} item(s) from '{payload.Tab}' tab at {syncedAtUtc.ToLocalTime():HH:mm:ss}.";
