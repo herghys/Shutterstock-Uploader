@@ -10,6 +10,14 @@ public sealed record MediaMetadata(
     List<string> Categories,
     List<string> Tags);
 
+public sealed record UnprocessedImportRow(
+    string OriginalFileName,
+    string TargetFileName,
+    string Description,
+    List<string> Categories,
+    List<string> Tags,
+    string TargetType); // "Commercial", "Editorial", or ""
+
 public sealed class LocalScannerService
 {
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -21,11 +29,14 @@ public sealed class LocalScannerService
     {
         var items = new List<MediaItem>();
 
-        ScanSingleFolder(config.ResolvedCommercialPath, "Commercial", items, SearchOption.TopDirectoryOnly);
-        ScanSingleFolder(config.ResolvedEditorialPath, "Editorial", items, SearchOption.TopDirectoryOnly);
+        ScanSingleFolder(config.ResolvedUnprocessedPath, "Unprocessed", items, SearchOption.AllDirectories);
+        ScanSingleFolder(config.ResolvedCommercialPath, "Commercial", items, SearchOption.AllDirectories);
+        ScanSingleFolder(config.ResolvedEditorialPath, "Editorial", items, SearchOption.AllDirectories);
         ScanSingleFolder(config.ResolvedScrapPath, "Scrap", items, SearchOption.AllDirectories);
         ScanSingleFolder(config.ResolvedFlaggedPath, "Flagged", items, SearchOption.AllDirectories);
         ScanSingleFolder(config.ResolvedAcceptedPath, "Accepted", items, SearchOption.AllDirectories);
+        ScanSingleFolder(config.ResolvedDataLicensingPath, "DataLicensing", items, SearchOption.AllDirectories);
+        ScanSingleFolder(config.ResolvedCorrectionPath, "Correction", items, SearchOption.AllDirectories);
         ScanSingleFolder(config.ResolvedRejectedPath, "Rejected", items, SearchOption.AllDirectories);
         ScanSingleFolder(config.ResolvedPendingPath, "Pending", items, SearchOption.AllDirectories);
 
@@ -81,6 +92,92 @@ public sealed class LocalScannerService
         }
 
         return records;
+    }
+
+    public List<UnprocessedImportRow> ReadUnprocessedRows(string path)
+    {
+        var results = new List<UnprocessedImportRow>();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return results;
+
+        var tables = ReadTablesFromFile(path);
+        foreach (var rows in tables)
+        {
+            if (rows.Count <= 1) continue;
+            var headers = rows[0];
+
+            var oldNameIdx = FindColumnIndex(headers, "Original Filename", "Old Filename", "Source Filename", "Original", "Old Name");
+            var newNameIdx = FindColumnIndex(headers, "New Filename", "Filename", "File Name", "File");
+            var descIdx = FindColumnIndex(headers, "Description", "Title", "Caption");
+            var keywordsIdx = FindColumnIndex(headers, "Keywords", "Tags");
+            var categoriesIdx = FindColumnIndex(headers, "Categories", "Category", "Shutterstock Categories");
+            var typeIdx = FindColumnIndex(headers, "Type", "Content Type", "Folder");
+            var editorialIdx = FindColumnIndex(headers, "Editorial");
+
+            if (newNameIdx < 0) continue;
+
+            for (var i = 1; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if (newNameIdx >= row.Count) continue;
+
+                var targetName = Path.GetFileName(row[newNameIdx].Trim());
+                if (string.IsNullOrWhiteSpace(targetName)) continue;
+
+                var originalName = oldNameIdx >= 0 && oldNameIdx < row.Count
+                    ? Path.GetFileName(row[oldNameIdx].Trim())
+                    : targetName;
+                if (string.IsNullOrWhiteSpace(originalName))
+                    originalName = targetName;
+
+                var desc = descIdx >= 0 && descIdx < row.Count ? row[descIdx].Trim() : string.Empty;
+                var rawCats = categoriesIdx >= 0 && categoriesIdx < row.Count ? row[categoriesIdx] : string.Empty;
+                var rawTags = keywordsIdx >= 0 && keywordsIdx < row.Count ? row[keywordsIdx] : string.Empty;
+
+                var categories = rawCats
+                    .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var tags = rawTags
+                    .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var targetType = string.Empty;
+                if (typeIdx >= 0 && typeIdx < row.Count)
+                {
+                    var t = row[typeIdx].Trim();
+                    if (t.Equals("Editorial", StringComparison.OrdinalIgnoreCase)) targetType = "Editorial";
+                    else if (t.Equals("Commercial", StringComparison.OrdinalIgnoreCase)) targetType = "Commercial";
+                }
+                if (string.IsNullOrEmpty(targetType) && editorialIdx >= 0 && editorialIdx < row.Count)
+                {
+                    var ed = row[editorialIdx].Trim();
+                    if (ed.Equals("yes", StringComparison.OrdinalIgnoreCase) || ed.Equals("true", StringComparison.OrdinalIgnoreCase))
+                        targetType = "Editorial";
+                    else if (ed.Equals("no", StringComparison.OrdinalIgnoreCase) || ed.Equals("false", StringComparison.OrdinalIgnoreCase))
+                        targetType = "Commercial";
+                }
+
+                results.Add(new UnprocessedImportRow(originalName, targetName, desc, categories, tags, targetType));
+            }
+        }
+
+        return results;
+    }
+
+    public Dictionary<string, MediaMetadata> ReadMetadataFromSingleFile(string path)
+    {
+        var result = new Dictionary<string, MediaMetadata>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return result;
+
+        var tables = ReadTablesFromFile(path);
+        foreach (var rows in tables)
+            ExtractMetadataRows(rows, result);
+
+        return result;
     }
 
     public Dictionary<string, MediaMetadata> ReadMetadataFromCsvs(AppConfig config)

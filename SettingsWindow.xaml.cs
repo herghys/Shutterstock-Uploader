@@ -37,10 +37,14 @@ public partial class SettingsWindow : Window
         UpdatedConfig = new AppConfig
         {
             BaseFolder = currentConfig.BaseFolder,
+            UnprocessedFolder = currentConfig.UnprocessedFolder,
             CommercialFolder = currentConfig.CommercialFolder,
             EditorialFolder = currentConfig.EditorialFolder,
             ScrapFolder = currentConfig.ScrapFolder,
             FlaggedFolder = currentConfig.FlaggedFolder,
+            PendingFolder = currentConfig.PendingFolder,
+            CorrectionFolder = currentConfig.CorrectionFolder,
+            DataLicensingFolder = currentConfig.DataLicensingFolder,
             AcceptedFolder = currentConfig.AcceptedFolder,
             RejectedFolder = currentConfig.RejectedFolder,
             MetadataFolder = currentConfig.MetadataFolder,
@@ -48,14 +52,19 @@ public partial class SettingsWindow : Window
             UploadedCsvPath = currentConfig.UploadedCsvPath,
             AutoScanOnStartup = currentConfig.AutoScanOnStartup,
             HideAlreadyUploaded = currentConfig.HideAlreadyUploaded,
-            MoveToUploadedAfterUpload = currentConfig.MoveToUploadedAfterUpload
+            MoveToUploadedAfterUpload = currentConfig.MoveToUploadedAfterUpload,
+            AutoMoveByStatus = currentConfig.AutoMoveByStatus
         };
 
         BaseFolderBox.Text = currentConfig.BaseFolder;
+        UnprocessedFolderBox.Text = currentConfig.UnprocessedFolder;
         CommercialFolderBox.Text = currentConfig.CommercialFolder;
         EditorialFolderBox.Text = currentConfig.EditorialFolder;
         ScrapFolderBox.Text = currentConfig.ScrapFolder;
         FlaggedFolderBox.Text = currentConfig.FlaggedFolder;
+        PendingFolderBox.Text = currentConfig.PendingFolder;
+        CorrectionFolderBox.Text = currentConfig.CorrectionFolder;
+        DataLicensingFolderBox.Text = currentConfig.DataLicensingFolder;
         AcceptedFolderBox.Text = currentConfig.AcceptedFolder;
         RejectedFolderBox.Text = currentConfig.RejectedFolder;
         MetadataFolderBox.Text = currentConfig.MetadataFolder;
@@ -94,30 +103,30 @@ public partial class SettingsWindow : Window
         var temp = new AppConfig
         {
             BaseFolder = BaseFolderBox.Text,
+            UnprocessedFolder = UnprocessedFolderBox.Text,
             CommercialFolder = CommercialFolderBox.Text,
             EditorialFolder = EditorialFolderBox.Text,
             ScrapFolder = ScrapFolderBox.Text,
             FlaggedFolder = FlaggedFolderBox.Text,
+            PendingFolder = PendingFolderBox.Text,
+            CorrectionFolder = CorrectionFolderBox.Text,
+            DataLicensingFolder = DataLicensingFolderBox.Text,
             AcceptedFolder = AcceptedFolderBox.Text,
             RejectedFolder = RejectedFolderBox.Text,
             MetadataFolder = MetadataFolderBox.Text
         };
 
-        var comm = temp.ResolvedCommercialPath;
-        var edit = temp.ResolvedEditorialPath;
-        var scrap = temp.ResolvedScrapPath;
-        var flagged = temp.ResolvedFlaggedPath;
-        var accepted = temp.ResolvedAcceptedPath;
-        var rejected = temp.ResolvedRejectedPath;
-        var meta = temp.ResolvedMetadataPath;
-
-        CommercialResolvedText.Text = $"{(Directory.Exists(comm) ? "✓" : "!")} {comm}";
-        EditorialResolvedText.Text = $"{(Directory.Exists(edit) ? "✓" : "!")} {edit}";
-        ScrapResolvedText.Text = $"{(Directory.Exists(scrap) ? "✓" : "!")} {scrap}";
-        FlaggedResolvedText.Text = $"{(Directory.Exists(flagged) ? "✓" : "!")} {flagged}";
-        AcceptedResolvedText.Text = $"{(Directory.Exists(accepted) ? "✓" : "!")} {accepted}";
-        RejectedResolvedText.Text = $"{(Directory.Exists(rejected) ? "✓" : "!")} {rejected}";
-        MetadataResolvedText.Text = $"{(Directory.Exists(meta) ? "✓" : "!")} {meta}";
+        UnprocessedResolvedText.Text = $"{(Directory.Exists(temp.ResolvedUnprocessedPath) ? "✓" : "!")} {temp.ResolvedUnprocessedPath}";
+        CommercialResolvedText.Text = $"{(Directory.Exists(temp.ResolvedCommercialPath) ? "✓" : "!")} {temp.ResolvedCommercialPath}";
+        EditorialResolvedText.Text = $"{(Directory.Exists(temp.ResolvedEditorialPath) ? "✓" : "!")} {temp.ResolvedEditorialPath}";
+        ScrapResolvedText.Text = $"{(Directory.Exists(temp.ResolvedScrapPath) ? "✓" : "!")} {temp.ResolvedScrapPath}";
+        FlaggedResolvedText.Text = $"{(Directory.Exists(temp.ResolvedFlaggedPath) ? "✓" : "!")} {temp.ResolvedFlaggedPath}";
+        PendingResolvedText.Text = $"{(Directory.Exists(temp.ResolvedPendingPath) ? "✓" : "!")} {temp.ResolvedPendingPath}";
+        CorrectionResolvedText.Text = $"{(Directory.Exists(temp.ResolvedCorrectionPath) ? "✓" : "!")} {temp.ResolvedCorrectionPath}";
+        DataLicensingResolvedText.Text = $"{(Directory.Exists(temp.ResolvedDataLicensingPath) ? "✓" : "!")} {temp.ResolvedDataLicensingPath}";
+        AcceptedResolvedText.Text = $"{(Directory.Exists(temp.ResolvedAcceptedPath) ? "✓" : "!")} {temp.ResolvedAcceptedPath}";
+        RejectedResolvedText.Text = $"{(Directory.Exists(temp.ResolvedRejectedPath) ? "✓" : "!")} {temp.ResolvedRejectedPath}";
+        MetadataResolvedText.Text = $"{(Directory.Exists(temp.ResolvedMetadataPath) ? "✓" : "!")} {temp.ResolvedMetadataPath}";
     }
 
     private FtpCredentials ReadCredentialsFromUi()
@@ -142,6 +151,30 @@ public partial class SettingsWindow : Window
     {
         var path = PickFolder(BaseFolderBox.Text, "Select Base Stock Photos Folder");
         if (path is not null) BaseFolderBox.Text = path;
+    }
+
+    private void BrowseUnprocessedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var path = PickFolder(BaseFolderBox.Text, "Select Unprocessed / Raw Folder");
+        if (path is not null) UnprocessedFolderBox.Text = MakeRelativeIfInsideBase(path);
+    }
+
+    private void BrowsePendingFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var path = PickFolder(BaseFolderBox.Text, "Select Pending Folder");
+        if (path is not null) PendingFolderBox.Text = MakeRelativeIfInsideBase(path);
+    }
+
+    private void BrowseCorrectionFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var path = PickFolder(BaseFolderBox.Text, "Select Correction Folder");
+        if (path is not null) CorrectionFolderBox.Text = MakeRelativeIfInsideBase(path);
+    }
+
+    private void BrowseDataLicensingFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var path = PickFolder(BaseFolderBox.Text, "Select Data Licensing Only Folder");
+        if (path is not null) DataLicensingFolderBox.Text = MakeRelativeIfInsideBase(path);
     }
 
     private void BrowseCommercialFolder_Click(object sender, RoutedEventArgs e)
@@ -274,10 +307,14 @@ public partial class SettingsWindow : Window
         var config = new AppConfig
         {
             BaseFolder = BaseFolderBox.Text.Trim(),
+            UnprocessedFolder = UnprocessedFolderBox.Text.Trim(),
             CommercialFolder = CommercialFolderBox.Text.Trim(),
             EditorialFolder = EditorialFolderBox.Text.Trim(),
             ScrapFolder = ScrapFolderBox.Text.Trim(),
             FlaggedFolder = FlaggedFolderBox.Text.Trim(),
+            PendingFolder = PendingFolderBox.Text.Trim(),
+            CorrectionFolder = CorrectionFolderBox.Text.Trim(),
+            DataLicensingFolder = DataLicensingFolderBox.Text.Trim(),
             AcceptedFolder = AcceptedFolderBox.Text.Trim(),
             RejectedFolder = RejectedFolderBox.Text.Trim(),
             MetadataFolder = MetadataFolderBox.Text.Trim(),
@@ -285,10 +322,12 @@ public partial class SettingsWindow : Window
             UploadedCsvPath = UploadedCsvBox.Text.Trim(),
             AutoScanOnStartup = AutoScanCheck.IsChecked == true,
             HideAlreadyUploaded = HideUploadedCheck.IsChecked == true,
-            MoveToUploadedAfterUpload = MoveAfterUploadCheck.IsChecked == true
+            MoveToUploadedAfterUpload = MoveAfterUploadCheck.IsChecked == true,
+            AutoMoveByStatus = UpdatedConfig.AutoMoveByStatus
         };
 
         _configService.Save(config);
+        config.EnsureAllFoldersExist();
         UpdatedConfig = config;
 
         var creds = ReadCredentialsFromUi();

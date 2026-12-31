@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Shutterstock Contributor Sync (WPF Bridge)
 // @namespace    https://submit.shutterstock.com/
-// @version      1.4.0
-// @description  Syncs ALL Shutterstock portfolio tabs (Not submitted, Pending, Recently reviewed, Correction history, Marketplace catalog) in one click to the local ShutterstockUploader WPF app (127.0.0.1:47821).
+// @version      1.5.0
+// @description  Syncs ALL Shutterstock portfolio tabs AND ALL pages (auto-pagination) in one click to the local ShutterstockUploader WPF app (127.0.0.1:47821).
 // @author       Herghys
 // @match        https://submit.shutterstock.com/*
 // @grant        GM_xmlhttpRequest
@@ -635,7 +635,60 @@
         const queue = SYNC_ALL_URLS.slice();
         sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
         sessionStorage.setItem('ss_wpf_sync_all_origin', location.href);
+        sessionStorage.setItem('ss_wpf_sync_all_page', '1');
         runNextSyncAllStep();
+    }
+
+    function findNextPageButton() {
+        // 1. Standard accessible next-page button/link
+        const ariaCandidates = document.querySelectorAll(
+            'button[aria-label*="next" i], a[aria-label*="next" i], [data-automation*="next" i]'
+        );
+        for (const el of ariaCandidates) {
+            if (!el.disabled && el.getAttribute('aria-disabled') !== 'true' && el.offsetParent !== null) {
+                return el;
+            }
+        }
+
+        // 2. Fallback: Shutterstock pager "< [1] > of N" (find disabled-free button with › / > near "of N")
+        const ofNodes = Array.from(document.querySelectorAll('span, div, p')).filter(el =>
+            el.children.length === 0 && /^of\s+\d+$/i.test((el.textContent || '').trim())
+        );
+        for (const ofEl of ofNodes) {
+            const pager = ofEl.parentElement?.parentElement || ofEl.parentElement;
+            if (!pager) continue;
+            const btns = Array.from(pager.querySelectorAll('button')).filter(b => b.offsetParent !== null);
+            if (btns.length >= 2) {
+                const nextBtn = btns[btns.length - 1];
+                if (!nextBtn.disabled && nextBtn.getAttribute('aria-disabled') !== 'true') {
+                    return nextBtn;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    function syncCurrentTabPages(queue, onTabDone) {
+        const pageNum = parseInt(sessionStorage.getItem('ss_wpf_sync_all_page') || '1', 10) || 1;
+        const tabIdx = 5 - queue.length + 1;
+        const btn = document.getElementById('ss-sync-all-btn');
+        if (btn) btn.textContent = pageNum > 1 ? `Tab ${tabIdx}/5 p${pageNum}…` : `Syncing ${tabIdx}/5…`;
+
+        setTimeout(() => {
+            syncNow(false);
+
+            // Auto-advance through all pages (safety cap: 15 pages per tab)
+            const nextBtn = pageNum < 15 ? findNextPageButton() : null;
+            if (nextBtn) {
+                sessionStorage.setItem('ss_wpf_sync_all_page', String(pageNum + 1));
+                nextBtn.click();
+                setTimeout(() => syncCurrentTabPages(queue, onTabDone), 1800);
+            } else {
+                sessionStorage.setItem('ss_wpf_sync_all_page', '1');
+                onTabDone();
+            }
+        }, 2200);
     }
 
     function runNextSyncAllStep() {
@@ -647,6 +700,7 @@
 
         if (!Array.isArray(queue) || queue.length === 0) {
             sessionStorage.removeItem('ss_wpf_sync_all_queue');
+            sessionStorage.removeItem('ss_wpf_sync_all_page');
             const origin = sessionStorage.getItem('ss_wpf_sync_all_origin');
             sessionStorage.removeItem('ss_wpf_sync_all_origin');
             const btn = document.getElementById('ss-sync-all-btn');
@@ -665,31 +719,26 @@
         const curTab = detectTabFromUrl(location.href);
 
         if (curTab !== nextTab) {
-            // Navigate via SPA tab link if available so we keep in-memory state, else full navigation
+            sessionStorage.setItem('ss_wpf_sync_all_page', '1');
             const tabLink = findTabLinkFor(nextTab);
             if (tabLink) {
                 tabLink.click();
-                setTimeout(() => {
-                    syncNow(false);
+                syncCurrentTabPages(queue, () => {
                     queue.shift();
                     sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
-                    setTimeout(runNextSyncAllStep, 1200);
-                }, 2200);
+                    setTimeout(runNextSyncAllStep, 1000);
+                });
             } else {
                 location.href = nextUrl;
             }
             return;
         }
 
-        const btn = document.getElementById('ss-sync-all-btn');
-        if (btn) btn.textContent = `Syncing ${5 - queue.length + 1}/5…`;
-
-        setTimeout(() => {
-            syncNow(false);
+        syncCurrentTabPages(queue, () => {
             queue.shift();
             sessionStorage.setItem('ss_wpf_sync_all_queue', JSON.stringify(queue));
             setTimeout(runNextSyncAllStep, 1000);
-        }, 2200);
+        });
     }
 
     function findTabLinkFor(tabKey) {

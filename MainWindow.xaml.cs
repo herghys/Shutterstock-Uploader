@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     private FtpCredentials? _credentials;
 
     private readonly List<MediaItem> _allItems = [];
-    private readonly ObservableCollection<MediaItem> _filteredItems = [];
+    private ObservableCollection<MediaItem> _filteredItems = [];
     private readonly ObservableCollection<RemoteFtpItem> _remoteItems = [];
     private readonly ObservableCollection<PortfolioItemRow> _portfolioItems = [];
     private Dictionary<string, PortfolioItemRow> _portfolioMap = new(StringComparer.OrdinalIgnoreCase);
@@ -38,6 +38,14 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<FilterOption> _visibleCategoryOptions = [];
     private readonly ObservableCollection<FilterOption> _visibleTagOptions = [];
     private readonly ObservableCollection<RemoteTreeNode> _remoteTreeRoots = [];
+    private bool _filterDefaultsApplied;
+    private bool _filterCommitRequested;
+    private Dictionary<string, bool?> _snapTypes = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, bool?> _snapStates = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, bool?> _snapCats = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, bool?> _snapTags = new(StringComparer.OrdinalIgnoreCase);
+    private bool _snapCatAll;
+    private bool _snapTagAll;
 
     private sealed class RemoteTreeNode
     {
@@ -107,7 +115,6 @@ public partial class MainWindow : Window
         TagFilterList.ItemsSource = _visibleTagOptions;
         RemoteDirTree.ItemsSource = _remoteTreeRoots;
         InitRemoteTreeRoot();
-        HideUploadedCheck.IsChecked = _config.HideAlreadyUploaded;
     }
 
     private void InitRemoteTreeRoot()
@@ -140,6 +147,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            _config.EnsureAllFoldersExist();
+
             // 1. Silently import uploaded history from Uploaded folder & Metadata CSV/Excel files into SQLite
             var folderRecords = await Task.Run(() => _scannerService.ReadUploadedFolder(_config.ResolvedUploadedPath));
             var metaUploaded = await Task.Run(() => _scannerService.ReadAllUploadedFromMetadata(_config));
@@ -238,26 +247,65 @@ public partial class MainWindow : Window
         var moved = 0;
         foreach (var item in _allItems.ToList())
         {
-            if (item.Category is "Scrap" or "Flagged")
+            if (item.Category is "Scrap" or "Flagged" or "Unprocessed")
                 continue;
 
-            var pRow = FindPortfolioMatch(item.FileName);
-            if (pRow is null)
-                continue;
-
-            string? targetFolder = pRow.TabState switch
-            {
-                "pending" => _config.ResolvedPendingPath,
-                "accepted" or "catalog" => _config.ResolvedAcceptedPath,
-                "rejected" => _config.ResolvedRejectedPath,
-                _ => null
-            };
-
+            var targetFolder = _config.GetTargetFolderForState(item.State);
             if (!string.IsNullOrWhiteSpace(targetFolder) && TryMoveFileToFolder(item.FullPath, targetFolder, out _))
                 moved++;
         }
 
         return Task.FromResult(moved);
+    }
+
+    private async void SyncFoldersByState_Click(object sender, RoutedEventArgs e)
+    {
+        var toMove = new List<(MediaItem Item, string TargetDir)>();
+        foreach (var item in _allItems)
+        {
+            var targetFolder = _config.GetTargetFolderForState(item.State);
+            if (string.IsNullOrWhiteSpace(targetFolder) || !File.Exists(item.FullPath))
+                continue;
+
+            var srcDir = Path.GetFullPath(Path.GetDirectoryName(item.FullPath) ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar);
+            var dstDir = Path.GetFullPath(targetFolder).TrimEnd(Path.DirectorySeparatorChar);
+            if (!srcDir.Equals(dstDir, StringComparison.OrdinalIgnoreCase))
+                toMove.Add((item, dstDir));
+        }
+
+        if (toMove.Count == 0)
+        {
+            StatusText.Text = "All files are already in their designated state folders.";
+            return;
+        }
+
+        var summary = string.Join("\n", toMove
+            .GroupBy(x => x.Item.StateDisplay)
+            .OrderBy(g => g.Key)
+            .Select(g => $"• {g.Key}: {g.Count()} file(s) → {Path.GetFileName(g.First().TargetDir)}\\"));
+
+        var confirm = MessageBox.Show(this,
+            $"Move {toMove.Count} file(s) to their designated state folders?\n\n{summary}",
+            "Sync Folders by State",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        var moved = 0;
+        var skipped = 0;
+        foreach (var (item, targetDir) in toMove)
+        {
+            if (TryMoveFileToFolder(item.FullPath, targetDir, out _))
+                moved++;
+            else
+                skipped++;
+        }
+
+        await ScanAndReconcileAsync();
+        StatusText.Text = skipped == 0
+            ? $"Synced folders: moved {moved} file(s) to their state folders."
+            : $"Synced folders: moved {moved} file(s), skipped {skipped} (already existed).";
     }
 
     private static bool TryMoveFileToFolder(string sourcePath, string targetFolder, out string? destinationPath)
@@ -368,6 +416,8 @@ public partial class MainWindow : Window
                 return WorkflowState.Accepted;
             if (st.Contains("resubmitted"))
                 return WorkflowState.Resubmitted;
+                if (ts == "on_hold" || st.Contains("on hold"))
+                return WorkflowState.OnHold;
             if (ts == "correction" || st == "returned" || st.Contains("correction needed"))
                 return WorkflowState.CorrectionNeeded;
             if (ts == "pending" || st.Contains("pending") || st.Contains("in review"))
@@ -379,12 +429,20 @@ public partial class MainWindow : Window
         }
 
         // 2. Folder fallback only when no explicit state exists
+        var parentDir = Path.GetDirectoryName(item.FullPath) ?? string.Empty;
+        if (parentDir.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(seg => seg.Equals("OnHold", StringComparison.OrdinalIgnoreCase) || seg.Equals("On Hold", StringComparison.OrdinalIgnoreCase)))
+            return WorkflowState.OnHold;
         if (item.Category.Equals("Scrap", StringComparison.OrdinalIgnoreCase))
             return WorkflowState.Scrap;
         if (item.Category.Equals("Flagged", StringComparison.OrdinalIgnoreCase))
             return WorkflowState.Flagged;
         if (item.Category.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
             return WorkflowState.Rejected;
+        if (item.Category.Equals("DataLicensing", StringComparison.OrdinalIgnoreCase))
+            return WorkflowState.DataLicensingOnly;
+        if (item.Category.Equals("Correction", StringComparison.OrdinalIgnoreCase))
+            return WorkflowState.CorrectionNeeded;
         if (item.Category.Equals("Accepted", StringComparison.OrdinalIgnoreCase))
             return WorkflowState.Accepted;
         if (item.Category.Equals("Pending", StringComparison.OrdinalIgnoreCase))
@@ -459,9 +517,10 @@ public partial class MainWindow : Window
 
     private async Task ScanAndReconcileAsync()
     {
-        StatusText.Text = "Scanning Commercial & Editorial folders...";
+        StatusText.Text = "Scanning folders…";
         try
         {
+            _config.EnsureAllFoldersExist();
             _uploadedMap = await _databaseService.GetAllUploadedMapAsync();
             var scanned = await Task.Run(() => _scannerService.ScanMediaFolders(_config));
 
@@ -600,10 +659,11 @@ public partial class MainWindow : Window
         RemoteExplorerPanel.Visibility = Visibility.Collapsed;
         PortfolioGrid.Visibility = Visibility.Collapsed;
 
-        var selectedTypes = _typeFilterOptions.Where(o => o.IsSelected).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var selectedStates = _stateFilterOptions.Where(o => o.IsSelected).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var includeTypes = _typeFilterOptions.Where(o => o.FilterState == true).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var excludeTypes = _typeFilterOptions.Where(o => o.FilterState is null).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var includeStates = _stateFilterOptions.Where(o => o.FilterState == true).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var excludeStates = _stateFilterOptions.Where(o => o.FilterState is null).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var hideUploaded = selectedStates.Count == 0 && HideUploadedCheck.IsChecked == true;
         var query = SearchBox.Text?.Trim() ?? string.Empty;
 
         var includeCats = _allCategoryOptions.Where(o => o.FilterState == true).Select(o => o.Name).ToList();
@@ -616,13 +676,14 @@ public partial class MainWindow : Window
         var nextFiltered = new List<MediaItem>(_allItems.Count);
         foreach (var item in _allItems)
         {
-            if (selectedTypes.Count > 0 && !selectedTypes.Contains(item.Category))
+            if (includeTypes.Count > 0 && !includeTypes.Contains(item.Category))
+                continue;
+            if (excludeTypes.Count > 0 && excludeTypes.Contains(item.Category))
                 continue;
 
-            if (selectedStates.Count > 0 && !selectedStates.Contains(item.StateDisplay))
+            if (includeStates.Count > 0 && !includeStates.Contains(item.StateDisplay))
                 continue;
-
-            if (hideUploaded && item.State != WorkflowState.Draft)
+            if (excludeStates.Count > 0 && excludeStates.Contains(item.StateDisplay))
                 continue;
 
             if (includeCats.Count > 0)
@@ -665,40 +726,40 @@ public partial class MainWindow : Window
             nextFiltered.Add(item);
         }
 
-        // Only mutate the bound ObservableCollection when membership/order actually changes (prevents blinking)
+        // Only swap the collection when membership/order actually changes (single layout pass, zero blinking)
         var unchanged = nextFiltered.Count == _filteredItems.Count &&
                         !nextFiltered.Where((t, idx) => !ReferenceEquals(t, _filteredItems[idx])).Any();
         if (!unchanged)
         {
             var prevSelected = LocalFilesGrid.SelectedItem as MediaItem;
-            _filteredItems.Clear();
-            foreach (var item in nextFiltered)
-                _filteredItems.Add(item);
+            _filteredItems = new ObservableCollection<MediaItem>(nextFiltered);
+            LocalFilesGrid.ItemsSource = _filteredItems;
             if (prevSelected is not null && nextFiltered.Contains(prevSelected))
                 LocalFilesGrid.SelectedItem = prevSelected;
         }
 
         UpdateFilterButtonBadge(
-            selectedTypes.Count + selectedStates.Count +
+            includeTypes.Count + excludeTypes.Count +
+            includeStates.Count + excludeStates.Count +
             includeCats.Count + excludeCats.Count +
             includeTags.Count + excludeTags.Count);
     }
 
     private void RebuildFilterOptions()
     {
-        var prevTypes = _typeFilterOptions.Where(o => o.IsSelected).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var prevStates = _stateFilterOptions.Where(o => o.IsSelected).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var prevTypeStates = _typeFilterOptions.Where(o => o.FilterState != false).ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
+        var prevStateStates = _stateFilterOptions.Where(o => o.FilterState != false).ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
         var prevCatStates = _allCategoryOptions.Where(o => o.FilterState != false).ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
         var prevTagStates = _allTagOptions.Where(o => o.FilterState != false).ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
 
         _typeFilterOptions.Clear();
-        foreach (var typeName in new[] { "Commercial", "Editorial" })
+        foreach (var typeName in new[] { "Unprocessed", "Commercial", "Editorial" })
         {
             _typeFilterOptions.Add(new FilterOption
             {
                 Name = typeName,
                 Count = _allItems.Count(i => i.Category.Equals(typeName, StringComparison.OrdinalIgnoreCase)),
-                IsSelected = prevTypes.Contains(typeName)
+                FilterState = prevTypeStates.TryGetValue(typeName, out var st) ? st : false
             });
         }
 
@@ -706,6 +767,7 @@ public partial class MainWindow : Window
         var stateDefs = new (string Label, Func<MediaItem, bool> Pred)[]
         {
             ("Draft", i => i.State == WorkflowState.Draft),
+            ("On hold", i => i.State == WorkflowState.OnHold),
             ("Needs attention", i => i.State == WorkflowState.NeedsAttention),
             ("Ready to submit", i => i.State == WorkflowState.ReadyToSubmit),
             ("Pending review", i => i.State == WorkflowState.PendingReview),
@@ -719,13 +781,18 @@ public partial class MainWindow : Window
         };
         foreach (var (label, pred) in stateDefs)
         {
+            var defaultState = !_filterDefaultsApplied && label == "On hold"
+                ? (bool?)null // Hide "On hold" by default on startup
+                : false;
+
             _stateFilterOptions.Add(new FilterOption
             {
                 Name = label,
                 Count = _allItems.Count(pred),
-                IsSelected = prevStates.Contains(label)
+                FilterState = prevStateStates.TryGetValue(label, out var st) ? st : defaultState
             });
         }
+        _filterDefaultsApplied = true;
 
         var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var tagCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -794,6 +861,13 @@ public partial class MainWindow : Window
 
     private void FilterButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!FilterPopup.IsOpen)
+        {
+            SnapshotFilterState();
+            _filterCommitRequested = false;
+            UpdateFilterSummaryPreview();
+        }
+
         FilterPopup.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
         [
             // Align popup top-right corner flush with Filter button bottom-right corner
@@ -804,20 +878,96 @@ public partial class MainWindow : Window
         FilterPopup.IsOpen = !FilterPopup.IsOpen;
     }
 
-    private void CloseFilterPopup_Click(object sender, RoutedEventArgs e)
+    private void SnapshotFilterState()
     {
+        _snapTypes = _typeFilterOptions.ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
+        _snapStates = _stateFilterOptions.ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
+        _snapCats = _allCategoryOptions.ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
+        _snapTags = _allTagOptions.ToDictionary(o => o.Name, o => o.FilterState, StringComparer.OrdinalIgnoreCase);
+        _snapCatAll = CatAllRadio.IsChecked == true;
+        _snapTagAll = TagAllRadio.IsChecked == true;
+    }
+
+    private void RestoreFilterSnapshot()
+    {
+        foreach (var o in _typeFilterOptions)
+            o.FilterState = _snapTypes.TryGetValue(o.Name, out var s) ? s : false;
+        foreach (var o in _stateFilterOptions)
+            o.FilterState = _snapStates.TryGetValue(o.Name, out var s) ? s : false;
+        foreach (var o in _allCategoryOptions)
+            o.FilterState = _snapCats.TryGetValue(o.Name, out var s) ? s : false;
+        foreach (var o in _allTagOptions)
+            o.FilterState = _snapTags.TryGetValue(o.Name, out var s) ? s : false;
+
+        CatAllRadio.IsChecked = _snapCatAll;
+        CatAnyRadio.IsChecked = !_snapCatAll;
+        TagAllRadio.IsChecked = _snapTagAll;
+        TagAnyRadio.IsChecked = !_snapTagAll;
+
+        TypeFilterList.Items.Refresh();
+        StateFilterList.Items.Refresh();
+        CategoryFilterList.Items.Refresh();
+        TagFilterList.Items.Refresh();
+    }
+
+    private void UpdateFilterSummaryPreview()
+    {
+        var incCats = _allCategoryOptions.Count(o => o.FilterState == true);
+        var excCats = _allCategoryOptions.Count(o => o.FilterState is null);
+        var incTags = _allTagOptions.Count(o => o.FilterState == true);
+        var excTags = _allTagOptions.Count(o => o.FilterState is null);
+        var active =
+            _typeFilterOptions.Count(o => o.FilterState != false) +
+            _stateFilterOptions.Count(o => o.FilterState != false) +
+            incCats + excCats + incTags + excTags;
+        var catMode = CatAllRadio.IsChecked == true ? "ALL" : "ANY";
+        var tagMode = TagAllRadio.IsChecked == true ? "ALL" : "ANY";
+        FilterSummaryText.Text = active > 0
+            ? $"Cats: +{incCats}({catMode}) -{excCats} · Tags: +{incTags}({tagMode}) -{excTags} (click Done to apply)"
+            : "Click once = Include · twice = Exclude (NOT)";
+    }
+
+    private async void CloseFilterPopup_Click(object sender, RoutedEventArgs e)
+    {
+        _filterCommitRequested = true;
         FilterPopup.IsOpen = false;
+
+        FilterLoadingOverlay.Visibility = Visibility.Visible;
+        try
+        {
+            // Yield so the loading overlay paints immediately before swapping the DataGrid
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+            ApplyFilter();
+        }
+        finally
+        {
+            FilterLoadingOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void CancelFilterPopup_Click(object sender, RoutedEventArgs e)
+    {
+        _filterCommitRequested = false;
+        FilterPopup.IsOpen = false;
+    }
+
+    private void FilterPopup_Closed(object sender, EventArgs e)
+    {
+        if (!_filterCommitRequested)
+            RestoreFilterSnapshot();
+        _filterCommitRequested = false;
     }
 
     private void FilterCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        ApplyFilter();
+        // Defer applying filter until Done is clicked so toggling feels instant
+        UpdateFilterSummaryPreview();
     }
 
     private void FilterOption_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
-        ApplyFilter();
+        UpdateFilterSummaryPreview();
     }
 
     private void TagSearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -828,13 +978,17 @@ public partial class MainWindow : Window
 
     private void ClearFilters_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var t in _typeFilterOptions) t.IsSelected = false;
-        foreach (var s in _stateFilterOptions) s.IsSelected = false;
+        foreach (var t in _typeFilterOptions) t.FilterState = false;
+        foreach (var s in _stateFilterOptions) s.FilterState = false;
         foreach (var c in _allCategoryOptions) c.FilterState = false;
         foreach (var t in _allTagOptions) t.FilterState = false;
         TagSearchBox.Text = string.Empty;
-        RebuildFilterOptions();
-        ApplyFilter();
+        TypeFilterList.Items.Refresh();
+        StateFilterList.Items.Refresh();
+        CategoryFilterList.Items.Refresh();
+        RefreshVisibleTags();
+        TagFilterList.Items.Refresh();
+        UpdateFilterSummaryPreview();
     }
 
     private void UpdateStats()
@@ -1196,7 +1350,6 @@ public partial class MainWindow : Window
         {
             _config = settings.UpdatedConfig;
             _credentials = settings.UpdatedCredentials;
-            HideUploadedCheck.IsChecked = _config.HideAlreadyUploaded;
             UpdateHeaderInfo();
             _ = ScanAndReconcileAsync();
         }
@@ -1444,8 +1597,6 @@ public partial class MainWindow : Window
     private void HideUploaded_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
-        _config.HideAlreadyUploaded = HideUploadedCheck.IsChecked == true;
-        _configService.Save(_config);
         ApplyFilter();
     }
 
@@ -1492,6 +1643,196 @@ public partial class MainWindow : Window
     private void RowCheckBox_Click(object sender, RoutedEventArgs e)
     {
         UpdateSelectedSummary();
+    }
+
+    private async void ImportCsvAndProcess_Click(object sender, RoutedEventArgs e)
+    {
+        var defaultDir = Directory.Exists(_config.ResolvedMetadataPath)
+            ? _config.ResolvedMetadataPath
+            : (Directory.Exists(_config.BaseFolder) ? _config.BaseFolder : null);
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import CSV / Excel (Auto-Process Metadata, Rename & Sort)",
+            Filter = "CSV or Excel (*.csv;*.xlsx)|*.csv;*.xlsx|CSV files (*.csv)|*.csv|Excel files (*.xlsx)|*.xlsx|All files (*.*)|*.*",
+            InitialDirectory = defaultDir
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var csvPath = dialog.FileName;
+        var rows = await Task.Run(() => _scannerService.ReadUnprocessedRows(csvPath));
+        if (rows.Count == 0)
+        {
+            MessageBox.Show(this, "No processable rows found in the file.", "Process Unprocessed.csv",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var renameCount = 0;
+        var toCommercial = 0;
+        var toEditorial = 0;
+        var unmatched = 0;
+
+        var localByName = _allItems
+            .GroupBy(i => i.FileName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var r in rows)
+        {
+            if (!localByName.TryGetValue(r.OriginalFileName, out var item))
+            {
+                if (!localByName.TryGetValue(r.TargetFileName, out item))
+                {
+                    unmatched++;
+                    continue;
+                }
+            }
+
+            if (!item.FileName.Equals(r.TargetFileName, StringComparison.OrdinalIgnoreCase))
+                renameCount++;
+            if (r.TargetType == "Commercial") toCommercial++;
+            else if (r.TargetType == "Editorial") toEditorial++;
+        }
+
+        var confirm = MessageBox.Show(this,
+            $"Process {rows.Count} row(s) from {Path.GetFileName(csvPath)}?\n\n" +
+            $"• Renames queued: {renameCount}\n" +
+            $"• Move to Commercial: {toCommercial}\n" +
+            $"• Move to Editorial: {toEditorial}\n" +
+            $"• Not found locally: {unmatched}\n\n" +
+            "Metadata (Description, Categories, Tags) will be saved to SQLite.",
+            "Process Unprocessed.csv",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        _config.EnsureAllFoldersExist();
+
+        var processed = 0;
+        var renamed = 0;
+        var moved = 0;
+        var skipped = 0;
+
+        foreach (var r in rows)
+        {
+            // Always save metadata override keyed by the final TargetFileName
+            await _databaseService.UpsertMetadataOverrideAsync(r.TargetFileName, r.Description, r.Categories, r.Tags);
+
+            if (!localByName.TryGetValue(r.OriginalFileName, out var item) &&
+                !localByName.TryGetValue(r.TargetFileName, out item))
+                continue;
+
+            var currentPath = item.FullPath;
+            var currentDir = Path.GetDirectoryName(currentPath) ?? string.Empty;
+
+            // 1. Rename file if Original != Target
+            if (!item.FileName.Equals(r.TargetFileName, StringComparison.OrdinalIgnoreCase) && File.Exists(currentPath))
+            {
+                var renamedPath = Path.Combine(currentDir, r.TargetFileName);
+                if (!File.Exists(renamedPath))
+                {
+                    File.Move(currentPath, renamedPath);
+                    await _databaseService.RenameFileAsync(item.FileName, r.TargetFileName);
+                    currentPath = renamedPath;
+                    renamed++;
+                }
+                else
+                {
+                    skipped++;
+                }
+            }
+
+            // 2. Move into Commercial\ or Editorial\ folder
+            var targetFolder = r.TargetType == "Editorial"
+                ? _config.ResolvedEditorialPath
+                : r.TargetType == "Commercial"
+                    ? _config.ResolvedCommercialPath
+                    : string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(targetFolder))
+            {
+                if (TryMoveFileToFolder(currentPath, targetFolder, out _))
+                {
+                    await _databaseService.UpdateUploadedCategoryAsync(r.TargetFileName, r.TargetType);
+                    moved++;
+                }
+            }
+
+            processed++;
+        }
+
+        await ScanAndReconcileAsync();
+        StatusText.Text = $"Processed {processed} item(s) from {Path.GetFileName(csvPath)}: {renamed} renamed, {moved} moved, {skipped} skipped.";
+    }
+
+    private async void ImportMetadataCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var defaultDir = Directory.Exists(_config.ResolvedMetadataPath)
+            ? _config.ResolvedMetadataPath
+            : (Directory.Exists(_config.BaseFolder) ? _config.BaseFolder : null);
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import Metadata CSV / Excel (Auto-Assign)",
+            Filter = "CSV or Excel (*.csv;*.xlsx)|*.csv;*.xlsx|CSV files (*.csv)|*.csv|Excel files (*.xlsx)|*.xlsx|All files (*.*)|*.*",
+            InitialDirectory = defaultDir
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var importedMap = await Task.Run(() => _scannerService.ReadMetadataFromSingleFile(dialog.FileName));
+            if (importedMap.Count == 0)
+            {
+                MessageBox.Show(this, "No metadata rows found in the selected file.\nExpected columns: Filename, Description, Keywords/Tags, Categories.",
+                    "Import Metadata", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var assigned = 0;
+            var localMap = _allItems
+                .GroupBy(i => i.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (fileName, meta) in importedMap)
+            {
+                // Save to SQLite overrides so auto-assigned metadata persists across restarts
+                await _databaseService.UpsertMetadataOverrideAsync(fileName, meta.Description, meta.Categories, meta.Tags);
+
+                if (localMap.TryGetValue(fileName, out var matches))
+                {
+                    foreach (var item in matches)
+                    {
+                        item.Description = meta.Description;
+                        item.MetadataCategories = meta.Categories;
+                        item.Tags = meta.Tags;
+                        assigned++;
+                    }
+                }
+            }
+
+            RebuildFilterOptions();
+            ApplyFilter();
+            UpdateStats();
+            if (_previewItem is not null && importedMap.TryGetValue(_previewItem.FileName, out var pm))
+            {
+                SetMetadataEditorState(
+                    _previewItem,
+                    pm.Description,
+                    string.Join(", ", pm.Categories),
+                    string.Join(", ", pm.Tags),
+                    _previewItem.IsMetadataEditable);
+            }
+
+            StatusText.Text = $"Imported {importedMap.Count} metadata row(s) from {Path.GetFileName(dialog.FileName)} ({assigned} matched locally).";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Import failed:\n\n{ex.Message}", "Import Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async void ExportMetadataCsv_Click(object sender, RoutedEventArgs e)
@@ -1660,6 +2001,45 @@ public partial class MainWindow : Window
         StatusText.Text = moved > 0
             ? $"Marked {targets.Count} file(s) as uploaded and moved {moved} to Uploaded folder."
             : $"Marked {targets.Count} file(s) as uploaded in SQLite.";
+    }
+
+    private async void MarkOnHold_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = _allItems.Where(i => i.IsSelected).ToList();
+        if (targets.Count == 0)
+            targets = LocalFilesGrid.SelectedItems.OfType<MediaItem>().ToList();
+        if (targets.Count == 0) return;
+
+        var moved = 0;
+        foreach (var item in targets)
+        {
+            await _databaseService.UpsertPortfolioStateAsync(item.FileName, "on_hold", "On hold");
+            item.PortalStatus = "On hold";
+            item.State = WorkflowState.OnHold;
+            item.IsSelected = false;
+
+            if (_config.AutoMoveByStatus && item.Category is "Commercial" or "Editorial")
+            {
+                var baseDir = item.Category == "Editorial" ? _config.ResolvedEditorialPath : _config.ResolvedCommercialPath;
+                var onHoldDir = Path.Combine(baseDir, "OnHold");
+                if (TryMoveFileToFolder(item.FullPath, onHoldDir, out _))
+                    moved++;
+            }
+        }
+
+        await RefreshPortfolioFromDbAsync();
+        if (moved > 0)
+            await ScanAndReconcileAsync();
+        else
+        {
+            RebuildFilterOptions();
+            ApplyFilter();
+            UpdateStats();
+            UpdateSelectedSummary();
+        }
+        StatusText.Text = moved > 0
+            ? $"Marked {targets.Count} file(s) as On hold and moved {moved} to OnHold folder."
+            : $"Marked {targets.Count} file(s) as On hold.";
     }
 
     private async void MarkNeedsAttention_Click(object sender, RoutedEventArgs e)
@@ -1963,6 +2343,8 @@ public partial class MainWindow : Window
 
         var completed = 0;
         var failed = 0;
+        var totalBytes = queue.Sum(q => q.FileSizeBytes);
+        long completedBytes = 0;
 
         try
         {
@@ -1974,13 +2356,24 @@ public partial class MainWindow : Window
                 item.Status = UploadStatus.Uploading;
                 item.ErrorMessage = string.Empty;
                 item.Progress = 0;
+                UploadCurrentFileText.Text = $"Uploading {i + 1}/{queue.Count}  ·  {item.FileName}";
+                UploadBytesText.Text = $"{MediaItem.FormatBytes(completedBytes)} / {MediaItem.FormatBytes(totalBytes)}";
+                UploadPercentText.Text = totalBytes > 0 ? $"{(completedBytes * 100.0 / totalBytes):0}%" : $"{(i * 100.0 / queue.Count):0}%";
                 StatusText.Text = $"Uploading {i + 1}/{queue.Count}: {item.FileName}";
 
+                var baseBytes = completedBytes;
                 var fileProgress = new Progress<double>(pct =>
                 {
                     item.Progress = pct;
-                    var overall = ((i + pct / 100.0) / queue.Count) * 100.0;
+                    var currentFileBytes = (long)(item.FileSizeBytes * (pct / 100.0));
+                    var uploadedSoFar = Math.Min(totalBytes, baseBytes + currentFileBytes);
+                    var overall = totalBytes > 0
+                        ? (uploadedSoFar * 100.0 / totalBytes)
+                        : (((i + pct / 100.0) / queue.Count) * 100.0);
+
                     OverallProgressBar.Value = overall;
+                    UploadPercentText.Text = $"{overall:0}%";
+                    UploadBytesText.Text = $"{MediaItem.FormatBytes(uploadedSoFar)} / {MediaItem.FormatBytes(totalBytes)}  ({pct:0}% this file)";
                 });
 
                 try
@@ -1991,6 +2384,8 @@ public partial class MainWindow : Window
                         item.FileName,
                         fileProgress,
                         _uploadCts.Token);
+
+                    completedBytes += item.FileSizeBytes;
 
                     var now = DateTime.UtcNow;
                     await _databaseService.UpsertUploadedAsync(new UploadedRecord(
@@ -2074,6 +2469,8 @@ public partial class MainWindow : Window
         CancelUploadBtn.IsEnabled = uploading;
         CancelUploadBtn.Visibility = uploading ? Visibility.Visible : Visibility.Collapsed;
         OverallProgressBar.Visibility = uploading ? Visibility.Visible : Visibility.Collapsed;
+        IdleStatusPanel.Visibility = uploading ? Visibility.Collapsed : Visibility.Visible;
+        UploadProgressPanel.Visibility = uploading ? Visibility.Visible : Visibility.Collapsed;
         ScanBtn.IsEnabled = !uploading;
         SyncUploadedBtn.IsEnabled = !uploading;
         CheckRemoteBtn.IsEnabled = !uploading;
