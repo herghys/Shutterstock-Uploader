@@ -29,6 +29,17 @@
                             <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="BrowseBaseFolder_Click"/>
                         </Grid>
 
+                        <TextBlock Text="Unprocessed / raw folder (not yet decided)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="UnprocessedFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                            <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseUnprocessedFolder_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="UnprocessedResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis"/>
+
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -130,6 +141,51 @@
                                 <TextBlock x:Name="RejectedResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Pending folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PendingFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowsePendingFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="PendingResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Correction folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="CorrectionFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                                    <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseCorrectionFolder_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="CorrectionResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Data licensing only folder" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DataLicensingFolderBox" Style="{StaticResource ModernTextBox}" TextChanged="PathInputs_Changed"/>
+                            <Button Grid.Column="1" Content="…" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="4,0,0,0" Click="BrowseDataLicensingFolder_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="DataLicensingResolvedText" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,10" TextTrimming="CharacterEllipsis"/>
 
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>

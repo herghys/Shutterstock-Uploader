@@ -25,6 +25,8 @@
                 <MenuItem Header="_File" Padding="8,2">
                     <MenuItem Header="_Refresh Folders" Click="ScanFolders_Click"/>
                     <MenuItem Header="_Sync Uploaded History" Click="SyncUploaded_Click"/>
+                    <MenuItem Header="Sync _Folders by State" Click="SyncFoldersByState_Click"/>
+                    <MenuItem Header="_Import CSV / Excel…" Click="ImportCsvAndProcess_Click"/>
                     <MenuItem Header="_Export Metadata CSV for Selected…" Click="ExportMetadataCsv_Click"/>
                     <MenuItem Header="_Import Portfolio JSON…" Click="OpenBrowserSync_Click"/>
                     <Separator/>
@@ -66,6 +68,12 @@
                                 <TextBlock Text="Sync history" FontSize="12" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="SyncFoldersBtn" Style="{StaticResource ToolbarButton}" Click="SyncFoldersByState_Click" Padding="8,4" Margin="2,0,0,0" ToolTip="Move files sitting in old folders to their designated workflow state folder">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8DA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="Sync folders" FontSize="12" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="CheckRemoteBtn" Style="{StaticResource ToolbarButton}" Click="CheckRemoteFtps_Click" Padding="8,4" Margin="2,0,0,0" ToolTip="Connect to ftps.shutterstock.com and load remote directories">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
@@ -79,7 +87,8 @@
                         <Button x:Name="SelectReadyBtn" Content="Select ready" Style="{StaticResource ToolbarButton}" Padding="8,4" FontSize="12" Margin="2,0,0,0" Click="SelectReady_Click"/>
                         <Button x:Name="ClearSelectionBtn" Content="Clear" Style="{StaticResource ToolbarButton}" Padding="8,4" FontSize="12" Margin="2,0,0,0" Click="ClearSelection_Click"/>
                         <Border Width="1" Height="16" Background="{StaticResource DividerBrush}" Margin="8,0"/>
-                        <Button x:Name="ExportCsvBtn" Content="Export CSV" Style="{StaticResource ToolbarButton}" Padding="8,4" FontSize="12" Click="ExportMetadataCsv_Click" ToolTip="Export Shutterstock metadata CSV for checked/selected files"/>
+                        <Button x:Name="ImportCsvBtn" Content="Import CSV" Style="{StaticResource ToolbarButton}" Padding="8,4" FontSize="12" Click="ImportCsvAndProcess_Click" ToolTip="Pick any CSV/Excel file to auto-assign metadata, rename, and sort into Commercial / Editorial"/>
+                        <Button x:Name="ExportCsvBtn" Content="Export CSV" Style="{StaticResource ToolbarButton}" Padding="8,4" FontSize="12" Margin="2,0,0,0" Click="ExportMetadataCsv_Click" ToolTip="Export Shutterstock metadata CSV for checked/selected files"/>
                     </StackPanel>
 
                     <!-- Right status + pane toggles + settings -->
@@ -171,8 +180,6 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,5">
-                    <CheckBox x:Name="HideUploadedCheck" Content="Hide uploaded" VerticalAlignment="Center" Margin="0,0,12,0" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Checked="HideUploaded_Changed" Unchecked="HideUploaded_Changed"/>
-
                     <TextBox x:Name="SearchBox" Width="220" Style="{StaticResource ModernTextBox}" TextChanged="SearchBox_TextChanged" ToolTip="Search filename, description, category, or tag"/>
 
                     <Button x:Name="FilterBtn" Content="Filter" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="FilterButton_Click" ToolTip="Filter by category or tags (ANY / ALL)"/>
@@ -182,7 +189,8 @@
                            Placement="Custom"
                            StaysOpen="False"
                            AllowsTransparency="False"
-                           PopupAnimation="None">
+                           PopupAnimation="None"
+                           Closed="FilterPopup_Closed">
                         <Border Background="White"
                                 BorderBrush="{StaticResource BorderBrushLight}"
                                 BorderThickness="1"
@@ -229,9 +237,25 @@
                                                     <ItemsControl x:Name="TypeFilterList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="3,2" FontSize="12" Click="FilterCheckBox_Click">
+                                                                <CheckBox IsThreeState="True"
+                                                                          IsChecked="{Binding FilterState, Mode=TwoWay}"
+                                                                          Margin="3,2" FontSize="12"
+                                                                          Click="FilterCheckBox_Click"
+                                                                          ToolTip="Click once: Show only  •  Click twice: Hide (NOT)  •  Click third: Off">
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                                        <TextBlock Text="{Binding Name}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding FilterState}" Value="{x:Null}">
+                                                                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
+                                                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
                                                                         <TextBlock Text="{Binding CountDisplay}" Foreground="{StaticResource TextMutedBrush}" Margin="5,0,0,0" FontSize="11"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
@@ -244,9 +268,25 @@
                                                     <ItemsControl x:Name="StateFilterList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="3,2" FontSize="12" Click="FilterCheckBox_Click">
+                                                                <CheckBox IsThreeState="True"
+                                                                          IsChecked="{Binding FilterState, Mode=TwoWay}"
+                                                                          Margin="3,2" FontSize="12"
+                                                                          Click="FilterCheckBox_Click"
+                                                                          ToolTip="Click once: Show only  •  Click twice: Hide (NOT)  •  Click third: Off">
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                                        <TextBlock Text="{Binding Name}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding FilterState}" Value="{x:Null}">
+                                                                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
+                                                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
                                                                         <TextBlock Text="{Binding CountDisplay}" Foreground="{StaticResource TextMutedBrush}" Margin="5,0,0,0" FontSize="11"/>
                                                                     </StackPanel>
                                                                 </CheckBox>
@@ -387,6 +427,7 @@
 
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                                     <Button Content="Reset" Style="{StaticResource SecondaryButton}" Click="ClearFilters_Click"/>
+                                    <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="CancelFilterPopup_Click"/>
                                     <Button Content="Done" Style="{StaticResource PrimaryButton}" Margin="6,0,0,0" Click="CloseFilterPopup_Click"/>
                                 </StackPanel>
                             </Grid>
@@ -497,6 +538,7 @@
                             <MenuItem Header="Switch to Editorial" Click="SwitchToEditorial_Click"/>
                             <Separator/>
                             <MenuItem Header="Mark as Uploaded" Click="MarkUploaded_Click"/>
+                            <MenuItem Header="Mark as On Hold" Click="MarkOnHold_Click"/>
                             <MenuItem Header="Mark as Needs Attention" Click="MarkNeedsAttention_Click"/>
                             <MenuItem Header="Mark as Ready to Submit" Click="MarkReadyToSubmit_Click"/>
                             <MenuItem Header="Mark as Pending Review" Click="MarkPending_Click"/>
@@ -706,6 +748,10 @@
                                     <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
                                     <Setter Property="ToolTip" Value="{Binding RejectionReason}"/>
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="OnHold">
+                                            <Setter Property="Foreground" Value="#6B7280"/>
+                                            <Setter Property="FontWeight" Value="Medium"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding State}" Value="NeedsAttention">
                                             <Setter Property="Foreground" Value="{StaticResource EditorialBrush}"/>
                                             <Setter Property="FontWeight" Value="Medium"/>
@@ -935,6 +981,25 @@
                         <DataGridTextColumn Header="Review note" Binding="{Binding RejectionReason}" Width="240"/>
                     </DataGrid.Columns>
                 </DataGrid>
+
+                <!-- Subtle Loading Overlay for Filtering -->
+                <Border x:Name="FilterLoadingOverlay"
+                        Background="#AAFFFFFF"
+                        Visibility="Collapsed"
+                        Panel.ZIndex="20">
+                    <Border Background="White"
+                            BorderBrush="{StaticResource DividerBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="22,14"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <StackPanel Width="180">
+                            <TextBlock Text="Applying filter…" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                            <ProgressBar Height="4" IsIndeterminate="True" Background="#ECEFF3" Foreground="{StaticResource AccentBrush}" BorderThickness="0"/>
+                        </StackPanel>
+                    </Border>
+                </Border>
             </Grid>
 
             <!-- Hairline Splitter -->
@@ -1210,14 +1275,22 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="SelectedSummaryText" Text="0 selected" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="  ·  " FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
-                        <TextBlock x:Name="InlineCountsText" Text="Loading…" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBlock Text="  ·  " FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
-                        <TextBlock x:Name="StatusText" Text="Ready" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <ProgressBar x:Name="OverallProgressBar" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Background="#E5E7EB" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Visibility="Collapsed"/>
+                    <!-- Idle status line -->
+                    <DockPanel x:Name="IdleStatusPanel">
+                        <TextBlock x:Name="SelectedSummaryText" DockPanel.Dock="Left" Text="0 selected" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock DockPanel.Dock="Left" Text="  ·  " FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock x:Name="StatusText" DockPanel.Dock="Right" Text="Ready" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
+                        <TextBlock x:Name="InlineCountsText" Text="Loading…" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+
+                    <!-- Active upload progress line -->
+                    <DockPanel x:Name="UploadProgressPanel" Visibility="Collapsed">
+                        <TextBlock x:Name="UploadPercentText" DockPanel.Dock="Right" Text="0%" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="12,0,0,0"/>
+                        <TextBlock x:Name="UploadBytesText" DockPanel.Dock="Right" Text="" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="12,0,0,0"/>
+                        <TextBlock x:Name="UploadCurrentFileText" Text="Preparing upload…" FontSize="12" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+
+                    <ProgressBar x:Name="OverallProgressBar" Height="5" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Background="#E5E7EB" Foreground="{StaticResource AccentBrush}" BorderThickness="0" Visibility="Collapsed"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

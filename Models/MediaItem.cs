@@ -14,6 +14,7 @@ public enum UploadStatus
 public enum WorkflowState
 {
     Draft,
+    OnHold,
     NeedsAttention,
     ReadyToSubmit,
     PendingReview,
@@ -51,9 +52,10 @@ public sealed class MediaItem : INotifyPropertyChanged
         MetadataCategories.Count > 0 &&
         Tags.Count > 0;
 
-    /// <summary>Metadata can be edited when Draft, Needs attention, Ready to submit, or Correction needed.</summary>
+    /// <summary>Metadata can be edited when Draft, On hold, Needs attention, Ready to submit, or Correction needed.</summary>
     public bool IsMetadataEditable =>
         State is WorkflowState.Draft
+              or WorkflowState.OnHold
               or WorkflowState.NeedsAttention
               or WorkflowState.ReadyToSubmit
               or WorkflowState.CorrectionNeeded;
@@ -196,6 +198,7 @@ public sealed class MediaItem : INotifyPropertyChanged
 
     public string StateDisplay => State switch
     {
+        WorkflowState.OnHold => "On hold",
         WorkflowState.NeedsAttention => "Needs attention",
         WorkflowState.ReadyToSubmit => "Ready to submit",
         WorkflowState.PendingReview => "Pending review",
